@@ -1,4 +1,4 @@
-# AGV CFG Manager 개발 계획서 (Android)
+# AGV Field Tool (AFT) 개발 계획서 (Android)
 
 ESP32-S3 AGV Wi-Fi 브리지([AGV_Wifi_Bridge](https://github.com/Leepy0/AGV_Wifi_Bridge))의 **호기 설정 · 확인 · 진단**을 휴대폰 한 화면에서 끝내는 Android 앱 계획서입니다. 현장에서 브리지에 접근하는 경로가 휴대폰 BLE 이므로, 이 앱은 BLE 터미널 앱에 명령을 한 줄씩 치던 일을 대신합니다.
 
@@ -86,7 +86,7 @@ ESP32-S3 AGV Wi-Fi 브리지([AGV_Wifi_Bridge](https://github.com/Leepy0/AGV_Wif
 | 브리지 수정 | 앱은 **현재 브리지(0.5.5)와 수정 없이 동작**해야 함. 13장의 변경 요청이 반영되면 더 단순한 경로를 쓰되, 반영 전에도 텍스트 파싱 + 유휴 시간으로 응답 끝을 판정해 동작 | 호기마다 브리지 버전이 다를 수 있음 |
 | 배포 | GitHub Releases 의 APK + 앱 내 업데이트(매니페스트는 github.com 주소). Play 스토어 미사용 | 사내망은 api.github.com 차단, github.com 허용 |
 | 언어 | UI · 문서 · 주석 한국어, 식별자 영어 | 브리지 저장소와 동일 |
-| 앱 이름 | 프로그램 `AGV CFG Manager`, 패키지 `kr.agv.cfgmanager`(14장 결정 사항 7), APK `AgvCfgManager.apk` | |
+| 앱 이름 | 프로그램 `AGV Field Tool`(AFT), 패키지 `kr.agv.cfgmanager`(14장 결정 사항 7), APK `AgvCfgManager.apk` | |
 
 ---
 
@@ -381,7 +381,7 @@ MAC 은 소문자 `aa:bb:cc:dd:ee:ff` 입니다(문서 그림은 대문자지만
 
 ```
 ┌──────────────────────────────────────┐
-│ AGV CFG Manager            ⓘ  ⚙      │  ← TopAppBar: 제목 + 보조 메뉴만
+│ AGV Field Tool             ⓘ  ⚙      │  ← TopAppBar: 제목 + 보조 메뉴만
 │ ● 연결됨 AGVBR-07-A1B2 · fw 0.5.5 · saved │  ← 연결 칩 (항상 표시, 탭 공통)
 ├──────────────────────────────────────┤
 │                                      │

@@ -1,4 +1,6 @@
-# AGV CFG Manager
+# AGV Field Tool (AFT)
+
+> 이전 이름: AGV CFG Manager (앱 ID · APK 파일명 · 저장소 이름은 그대로)
 
 ESP32-S3 AGV Wi-Fi 브리지([AGV_Wifi_Bridge](https://github.com/Leepy0/AGV_Wifi_Bridge))의 **호기 설정 · 확인 · 진단**을 휴대폰 한 화면에서 하는 **Android 앱**입니다. 현장에서 BLE 터미널 앱에 명령을 한 줄씩 치던 일을 대신합니다.
 

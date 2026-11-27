@@ -1,4 +1,4 @@
-# AGV CFG Manager — 작업 규칙
+# AGV Field Tool (AFT) — 작업 규칙
 
 ESP32-S3 AGV Wi-Fi 브리지의 호기 설정 · 확인 · 진단용 **Android 앱**(Kotlin, Jetpack Compose, Material 3). 현장 경로인 휴대폰 BLE(NUS)로 브리지에 붙는다. **지금은 계획 단계**이며 코드는 아직 없습니다.
 
