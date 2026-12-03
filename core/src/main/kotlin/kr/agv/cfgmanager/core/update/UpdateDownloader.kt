@@ -26,7 +26,7 @@ class UpdateDownloader(
      */
     suspend fun download(release: LatestRelease, onProgress: (received: Long, total: Long) -> Unit): File =
         withContext(dispatcher) {
-            val expected = release.sha256 ?: throw UpdateFailure("이 버전은 앱에서 받을 수 없습니다. 브라우저로 받으세요.")
+            val expected = release.sha256 ?: throw UpdateFailure("앱 내 받기 불가 · 브라우저 사용")
             dir.mkdirs()
             val partial = File(dir, UpdateSpec.PARTIAL_NAME)
             val target = File(dir, UpdateSpec.APK_NAME)
@@ -36,7 +36,7 @@ class UpdateDownloader(
                 var received = 0L
                 http.get(release.apkUrl, followRedirects = true, timeoutMs = timeoutMs).use { reply ->
                     if (reply.status !in 200..299) {
-                        throw UpdateFailure("다운로드 실패 (응답 코드 ${reply.status}). 다시 시도하세요.")
+                        throw UpdateFailure("받기 실패 (응답 코드 ${reply.status}) · 재시도")
                     }
                     val total = release.size ?: reply.contentLength.takeIf { it > 0L } ?: -1L
                     onProgress(0L, total)
@@ -54,11 +54,11 @@ class UpdateDownloader(
                     }
                 }
                 release.size?.let { size ->
-                    if (received != size) throw UpdateFailure("받은 크기가 맞지 않습니다. 다시 받아 주세요.")
+                    if (received != size) throw UpdateFailure("받은 크기 불일치 · 재시도")
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
                 if (!actual.equals(expected, ignoreCase = true)) {
-                    throw UpdateFailure("받은 파일의 sha256 이 맞지 않습니다. 다시 받아 주세요.")
+                    throw UpdateFailure("sha256 불일치 · 재시도")
                 }
                 Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 target

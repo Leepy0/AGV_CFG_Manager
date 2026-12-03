@@ -22,16 +22,16 @@ class ReadDevice(
 
         val cfgText = channel.exec(BridgeCommands.cfg())
         val cfg = parseConfig(cfgText)
-        if (cfg == null) issues += "cfg 출력을 해석하지 못했습니다 — 콘솔에서 확인하세요."
+        if (cfg == null) issues += "cfg 해석 실패 · 콘솔 확인"
 
         val statText = channel.exec(BridgeCommands.stat())
         val status = ResponseParsers.parseStat(statText)
-        if (status == null) issues += "stat 출력을 해석하지 못했습니다 — 콘솔에서 확인하세요."
+        if (status == null) issues += "stat 해석 실패 · 콘솔 확인"
 
         val help = try {
             ResponseParsers.parseHelp(channel.exec(BridgeCommands.help()))
         } catch (timeout: BridgeChannelException.Timeout) {
-            issues += "help 응답이 없어 선택 기능을 확인하지 못했습니다."
+            issues += "help 응답 없음 · 선택 기능 확인 불가"
             Capabilities()
         }
         val capabilities = help.copy(dnsKeys = cfg?.dnsSupported ?: false)

@@ -57,7 +57,7 @@ object PhoneNetwork {
     fun fieldsOf(snapshot: PhoneWifiSnapshot): PhoneWifiFields {
         val missing = mutableListOf<String>()
         val ssid = cleanSsid(snapshot.ssid)
-        if (ssid == null) missing += "SSID(위치 권한과 위치 서비스 필요)"
+        if (ssid == null) missing += "SSID (위치 권한 · 위치 서비스 필요)"
         val mask = snapshot.prefix?.let { maskFromPrefix(it) }
         if (mask == null) missing += "마스크"
         val gateway = snapshot.gateway?.takeIf { Ipv4.isValid(it) }

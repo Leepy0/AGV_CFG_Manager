@@ -19,8 +19,8 @@ sealed interface ChannelState {
 sealed class BridgeChannelException(message: String) : Exception(message) {
     /** [redactedLine] 은 이미 가린 명령 줄. */
     class Timeout(val redactedLine: String) : BridgeChannelException("응답 시간 초과")
-    class Disconnected : BridgeChannelException("연결이 끊겼습니다")
-    class NotConnected : BridgeChannelException("장치에 연결돼 있지 않습니다")
+    class Disconnected : BridgeChannelException("연결 끊김")
+    class NotConnected : BridgeChannelException("장치 연결 없음")
 }
 
 /**

@@ -121,7 +121,7 @@ class UpdateController(
     }
 
     private fun messageOf(failure: Exception): String = when (failure) {
-        is UpdateFailure -> failure.message ?: "업데이트를 확인하지 못했습니다."
-        else -> "인터넷에 연결되지 않아 확인하지 못했습니다. 연결을 확인하세요."
+        is UpdateFailure -> failure.message ?: "업데이트 확인 실패"
+        else -> "인터넷 연결 없음 · 확인 실패"
     }
 }

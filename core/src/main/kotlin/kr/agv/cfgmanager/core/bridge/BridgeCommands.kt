@@ -21,8 +21,8 @@ object BridgeCommands {
     }
 
     fun set(kind: ChannelKind, key: ConfigKey, value: String): SetLine {
-        if (value.isEmpty()) return SetLine.Invalid("값이 비어 있습니다")
-        if (value.any { it == '\n' || it == '\r' }) return SetLine.Invalid("줄바꿈이 들어 있습니다")
+        if (value.isEmpty()) return SetLine.Invalid("값 없음")
+        if (value.any { it == '\n' || it == '\r' }) return SetLine.Invalid("줄바꿈 포함")
         val (line, max) = when (kind) {
             ChannelKind.UsbSerial -> "set ${key.wire} ${quoteConsoleArg(value)}" to CONSOLE_LINE_MAX_BYTES
             ChannelKind.Ble, ChannelKind.Fake -> "set ${key.wire} $value" to BLE_LINE_MAX_BYTES

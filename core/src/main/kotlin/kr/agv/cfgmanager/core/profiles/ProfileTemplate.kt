@@ -34,7 +34,7 @@ object ProfileTemplate {
     fun headquarters(nowIso: String): Profile = Profile(
         id = HEADQUARTERS_ID,
         name = "본사",
-        notes = "자리표시자 값입니다. 프로필 편집에서 회사 게이트웨이 · 서버 · DNS 로 고치세요. 저장한 값이 새 프로필의 시작값이 됩니다.",
+        notes = "자리표시자 값 · 게이트웨이 · 서버 · DNS 수정 필요",
         createdAt = nowIso,
         updatedAt = nowIso,
         lastUsedAt = null,

@@ -22,7 +22,7 @@ class AgvHintsTest {
         )
         val taken = AgvHints.takenAgv(entries, currentAddress = "aa:current", currentMac = null)
         assertEquals(setOf(7), taken.keys)
-        assertEquals("2026-10-02 에 다른 보드에 설정했습니다", taken[7])
+        assertEquals("다른 보드 설정 · 2026-10-02", taken[7])
     }
 
     @Test

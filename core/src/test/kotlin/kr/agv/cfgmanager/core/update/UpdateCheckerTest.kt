@@ -81,7 +81,7 @@ class UpdateCheckerTest {
         val failure = assertFailsWith<UpdateFailure> {
             UpdateChecker(http, dispatcher = kotlinx.coroutines.Dispatchers.Unconfined).latest()
         }
-        assertTrue(failure.message!!.contains("인터넷 연결"))
+        assertTrue(failure.message!!.contains("인터넷"))
         assertEquals(1, failure.suppressed.size, "매니페스트 실패 원인도 남긴다")
     }
 

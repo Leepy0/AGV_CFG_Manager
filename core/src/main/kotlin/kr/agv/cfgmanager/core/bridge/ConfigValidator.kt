@@ -52,7 +52,7 @@ object ConfigValidator {
     fun validate(raw: Map<ConfigKey, String>, context: ValidationContext = ValidationContext()): ValidationReport {
         val sink = Sink()
 
-        val agv = intField(raw, ConfigKey.AGV, 1..99, sink, "호기 번호는 1~99 입니다.")
+        val agv = intField(raw, ConfigKey.AGV, 1..99, sink, "호기 1~99")
         val ssid = ssidField(raw, sink)
         val pass = passField(raw, sink)
         val ip = ipField(raw, sink)
@@ -61,12 +61,12 @@ object ConfigValidator {
         val dns = optionalAddressField(raw, ConfigKey.DNS, sink)
         val dns2 = optionalAddressField(raw, ConfigKey.DNS2, sink)
         val server = addressField(raw, ConfigKey.SERVER, sink, required = true, allowZero = false)
-        val serverPort = intField(raw, ConfigKey.SERVER_PORT, 1..65535, sink, "포트는 1~65535 입니다.")
-        val localPort = intField(raw, ConfigKey.LOCAL_PORT, 1..65535, sink, "포트는 1~65535 입니다.")
+        val serverPort = intField(raw, ConfigKey.SERVER_PORT, 1..65535, sink, "포트 1~65535")
+        val localPort = intField(raw, ConfigKey.LOCAL_PORT, 1..65535, sink, "포트 1~65535")
         val rfidDst = rfidDstField(raw, sink)
-        val rfidPort = intField(raw, ConfigKey.RFID_PORT, 1..65535, sink, "포트는 1~65535 입니다.")
-        val mainBaud = intField(raw, ConfigKey.MAIN_BAUD, 1200..1000000, sink, "보드레이트는 1200~1000000 입니다.")
-        val rfidBaud = intField(raw, ConfigKey.RFID_BAUD, 1200..1000000, sink, "보드레이트는 1200~1000000 입니다.")
+        val rfidPort = intField(raw, ConfigKey.RFID_PORT, 1..65535, sink, "포트 1~65535")
+        val mainBaud = intField(raw, ConfigKey.MAIN_BAUD, 1200..1000000, sink, "보드레이트 1200~1000000")
+        val rfidBaud = intField(raw, ConfigKey.RFID_BAUD, 1200..1000000, sink, "보드레이트 1200~1000000")
         val hbMs = hbField(raw, sink)
 
         // 서브넷 경고는 주소가 모두 유효할 때만 의미가 있다
@@ -75,24 +75,24 @@ object ConfigValidator {
             if (Ipv4.sameSubnet(ipText, server, mask) == false) {
                 sink.warn(
                     ConfigKey.SERVER, ValidationCode.SUBNET_MISMATCH,
-                    "IP $ipText 와 서버 $server 가 같은 네트워크가 아닙니다 (마스크 $mask). 게이트웨이를 거칩니다.",
+                    "IP $ipText · 서버 $server 다른 네트워크 (마스크 $mask)",
                 )
             }
             if (gw != null && gw != "0.0.0.0" && Ipv4.sameSubnet(ipText, gw, mask) == false) {
                 sink.warn(
                     ConfigKey.GW, ValidationCode.GW_OUTSIDE_SUBNET,
-                    "게이트웨이 $gw 가 IP $ipText 와 다른 네트워크입니다 (마스크 $mask).",
+                    "게이트웨이 $gw · IP $ipText 다른 네트워크 (마스크 $mask)",
                 )
             }
         }
         if (mask != null && Ipv4.isContiguousMask(mask) == false) {
-            sink.warn(ConfigKey.MASK, ValidationCode.MASK_NONCONTIGUOUS, "연속되지 않은 마스크입니다. 의도한 값인지 확인하세요.")
+            sink.warn(ConfigKey.MASK, ValidationCode.MASK_NONCONTIGUOUS, "마스크 비연속")
         }
         if (agv != null) {
             context.takenAgv[agv]?.let { desc ->
                 sink.warn(
                     ConfigKey.AGV, ValidationCode.DUPLICATE_AGV,
-                    "${"%02d".format(agv)}호기는 $desc. 교체라면 계속하세요.",
+                    "${"%02d".format(agv)}호기 · $desc",
                 )
             }
         }
@@ -160,11 +160,11 @@ object ConfigValidator {
     ): Int? {
         val s = text(raw, key)
         if (s.isEmpty()) {
-            sink.error(key, ValidationCode.REQUIRED, "${key.wire} 값을 입력하세요.")
+            sink.error(key, ValidationCode.REQUIRED, "${key.wire} 입력 필요")
             return null
         }
         if (!digitsOnly.matches(s)) {
-            sink.error(key, ValidationCode.FORMAT, "${key.wire} 는 숫자만 입력하세요.")
+            sink.error(key, ValidationCode.FORMAT, "${key.wire} 숫자만")
             return null
         }
         val value = s.toInt()
@@ -179,16 +179,16 @@ object ConfigValidator {
         val key = ConfigKey.HB_MS
         val s = text(raw, key)
         if (s.isEmpty()) {
-            sink.error(key, ValidationCode.REQUIRED, "hb_ms 값을 입력하세요.")
+            sink.error(key, ValidationCode.REQUIRED, "hb_ms 입력 필요")
             return null
         }
         if (!digitsOnly.matches(s)) {
-            sink.error(key, ValidationCode.FORMAT, "hb_ms 는 숫자만 입력하세요.")
+            sink.error(key, ValidationCode.FORMAT, "hb_ms 숫자만")
             return null
         }
         val value = s.toInt()
         if (value != 0 && value !in 100..2000) {
-            sink.error(key, ValidationCode.RANGE, "heartbeat 주기는 0(끔) 또는 100~2000 ms 입니다.")
+            sink.error(key, ValidationCode.RANGE, "heartbeat 0(끔) 또는 100~2000 ms")
             return null
         }
         return value
@@ -198,15 +198,15 @@ object ConfigValidator {
         val key = ConfigKey.SSID
         val s = text(raw, key)
         if (s.isEmpty()) {
-            sink.error(key, ValidationCode.REQUIRED, "Wi-Fi 이름(SSID)을 입력하세요.")
+            sink.error(key, ValidationCode.REQUIRED, "SSID 입력 필요")
             return null
         }
         if (s.first() == ' ' || s.last() == ' ') {
-            sink.error(key, ValidationCode.EDGE_SPACE, "SSID 앞뒤 공백은 저장되지 않습니다. 공백을 지워 주세요.")
+            sink.error(key, ValidationCode.EDGE_SPACE, "SSID 앞뒤 공백 제거")
             return null
         }
         if (s.utf8Length() > 32) {
-            sink.error(key, ValidationCode.BYTES, "SSID 는 32바이트(영문 32자, 한글 약 10자)까지입니다.")
+            sink.error(key, ValidationCode.BYTES, "SSID 최대 32바이트 (영문 32자 · 한글 10자)")
             return null
         }
         return s
@@ -219,12 +219,12 @@ object ConfigValidator {
         if (s.isEmpty()) return Field(null, parsed = true)
         if (s == "-") return Field("-", parsed = true)
         if (s.first() == ' ' || s.last() == ' ') {
-            sink.error(key, ValidationCode.EDGE_SPACE, "비밀번호 앞뒤 공백은 저장되지 않습니다.")
+            sink.error(key, ValidationCode.EDGE_SPACE, "비밀번호 앞뒤 공백 제거")
             return Field(null, parsed = false)
         }
         val bytes = s.utf8Length()
         if (bytes < 8 || bytes > 64) {
-            sink.error(key, ValidationCode.BYTES, "비밀번호는 8~64바이트입니다 (없으면 - 를 입력). 지금 ${bytes}바이트.")
+            sink.error(key, ValidationCode.BYTES, "비밀번호 8~64바이트 (없음 = -) · 현재 ${bytes}바이트")
             return Field(null, parsed = false)
         }
         return Field(s, parsed = true)
@@ -235,17 +235,17 @@ object ConfigValidator {
         val key = ConfigKey.IP
         val s = text(raw, key)
         if (s.isEmpty()) {
-            sink.error(key, ValidationCode.REQUIRED, "IP 를 입력하거나 dhcp 를 입력하세요.")
+            sink.error(key, ValidationCode.REQUIRED, "IP 또는 dhcp 입력 필요")
             return IpValue(null, parsed = false)
         }
         if (s == "dhcp") return IpValue(null, parsed = true)
         val canonical = Ipv4.canonical(s)
         if (canonical == null) {
-            sink.error(key, ValidationCode.FORMAT, "IP 형식이 아닙니다 (예: 192.168.10.107, 앞자리 0 없이).")
+            sink.error(key, ValidationCode.FORMAT, "IP 형식 오류 (예: 192.168.10.107)")
             return IpValue(null, parsed = false)
         }
         if (canonical == "0.0.0.0") {
-            sink.error(key, ValidationCode.ZERO_ADDRESS, "고정 IP 로 0.0.0.0 은 쓸 수 없습니다. 자동 할당은 dhcp 를 입력하세요.")
+            sink.error(key, ValidationCode.ZERO_ADDRESS, "고정 IP 0.0.0.0 불가 · 자동 = dhcp")
             return IpValue(null, parsed = false)
         }
         return IpValue(canonical, parsed = true)
@@ -262,16 +262,16 @@ object ConfigValidator {
     ): String? {
         val s = text(raw, key)
         if (s.isEmpty()) {
-            if (required) sink.error(key, ValidationCode.REQUIRED, "${key.wire} 주소를 입력하세요.")
+            if (required) sink.error(key, ValidationCode.REQUIRED, "${key.wire} 주소 입력 필요")
             return null
         }
         val canonical = Ipv4.canonical(s)
         if (canonical == null) {
-            sink.error(key, ValidationCode.FORMAT, "${key.wire} 는 IP 형식이어야 합니다 (앞자리 0 없이).")
+            sink.error(key, ValidationCode.FORMAT, "${key.wire} IP 형식 오류")
             return null
         }
         if (!allowZero && canonical == "0.0.0.0") {
-            sink.error(key, ValidationCode.ZERO_ADDRESS, "${key.wire} 에 0.0.0.0 은 쓸 수 없습니다.")
+            sink.error(key, ValidationCode.ZERO_ADDRESS, "${key.wire} 0.0.0.0 불가")
             return null
         }
         return canonical
@@ -283,11 +283,11 @@ object ConfigValidator {
         if (s.isEmpty() || s == "auto") return Field(null, parsed = true)
         val canonical = Ipv4.canonical(s)
         if (canonical == null) {
-            sink.error(key, ValidationCode.FORMAT, "${key.wire} 는 IP 형식 또는 auto 입니다.")
+            sink.error(key, ValidationCode.FORMAT, "${key.wire} IP 또는 auto")
             return Field(null, parsed = false)
         }
         if (canonical == "0.0.0.0") {
-            sink.error(key, ValidationCode.ZERO_ADDRESS, "${key.wire} 에 0.0.0.0 대신 auto 를 입력하세요.")
+            sink.error(key, ValidationCode.ZERO_ADDRESS, "${key.wire} 0.0.0.0 불가 · auto 사용")
             return Field(null, parsed = false)
         }
         return Field(canonical, parsed = true)
@@ -298,17 +298,17 @@ object ConfigValidator {
         val key = ConfigKey.RFID_DST
         val s = text(raw, key)
         if (s.isEmpty()) {
-            sink.error(key, ValidationCode.REQUIRED, "rfid_dst 값을 입력하세요 (off 또는 IP).")
+            sink.error(key, ValidationCode.REQUIRED, "rfid_dst 입력 필요 (off 또는 IP)")
             return Field(null, parsed = false)
         }
         if (s == "off") return Field(null, parsed = true)
         val canonical = Ipv4.canonical(s)
         if (canonical == null) {
-            sink.error(key, ValidationCode.FORMAT, "rfid_dst 는 IP 형식 또는 off 입니다.")
+            sink.error(key, ValidationCode.FORMAT, "rfid_dst IP 또는 off")
             return Field(null, parsed = false)
         }
         if (canonical == "0.0.0.0") {
-            sink.error(key, ValidationCode.ZERO_ADDRESS, "rfid_dst 에 0.0.0.0 대신 off 를 입력하세요.")
+            sink.error(key, ValidationCode.ZERO_ADDRESS, "rfid_dst 0.0.0.0 불가 · off 사용")
             return Field(null, parsed = false)
         }
         return Field(canonical, parsed = true)

@@ -19,23 +19,23 @@ object ProfileValidator {
         fun error(field: ProfileField, text: String) { issues += ProfileIssue(field, true, text) }
         fun warn(field: ProfileField, text: String) { issues += ProfileIssue(field, false, text) }
 
-        if (profile.name.isBlank()) error(ProfileField.Name, "프로필 이름을 입력하세요.")
+        if (profile.name.isBlank()) error(ProfileField.Name, "이름 입력 필요")
 
         val ssidBytes = profile.ssid.utf8Length()
         when {
-            ssidBytes > 32 -> error(ProfileField.Ssid, "SSID 는 32바이트 이하입니다 (현재 ${ssidBytes}바이트).")
-            profile.ssid.isEmpty() -> warn(ProfileField.Ssid, "SSID 가 비어 있으면 적용할 때 직접 입력해야 합니다.")
+            ssidBytes > 32 -> error(ProfileField.Ssid, "SSID 최대 32바이트 · 현재 ${ssidBytes}바이트")
+            profile.ssid.isEmpty() -> warn(ProfileField.Ssid, "SSID 없음 · 적용 시 입력")
         }
 
         when (val rule = profile.ipRule) {
             is IpRule.Offset -> {
                 if (Ipv4.parse(rule.baseNetwork) == null) {
-                    error(ProfileField.IpRule, "기준 네트워크 주소가 올바르지 않습니다.")
+                    error(ProfileField.IpRule, "기준 네트워크 형식 오류")
                 } else {
                     val low = IpRuleCalculator.compute(rule, 1)
                     val high = IpRuleCalculator.compute(rule, 99)
                     if (low is IpComputation.OutOfRange || high is IpComputation.OutOfRange) {
-                        warn(ProfileField.IpRule, "오프셋 ${rule.offset} 이면 일부 호기(1~99)의 IP 가 1~254 를 벗어납니다.")
+                        warn(ProfileField.IpRule, "오프셋 ${rule.offset} · 일부 호기 IP 1~254 초과")
                     }
                 }
             }
@@ -43,29 +43,29 @@ object ProfileValidator {
         }
 
         when (Ipv4.isContiguousMask(profile.mask)) {
-            null -> error(ProfileField.Mask, "마스크 형식이 올바르지 않습니다 (예: 255.255.255.0).")
-            false -> warn(ProfileField.Mask, "연속되지 않은 마스크입니다. 의도한 값인지 확인하세요.")
-            true -> if (profile.mask == "0.0.0.0") error(ProfileField.Mask, "마스크는 0.0.0.0 일 수 없습니다.")
+            null -> error(ProfileField.Mask, "마스크 형식 오류 (예: 255.255.255.0)")
+            false -> warn(ProfileField.Mask, "마스크 비연속")
+            true -> if (profile.mask == "0.0.0.0") error(ProfileField.Mask, "마스크 0.0.0.0 불가")
         }
-        if (!Ipv4.isValid(profile.gw)) error(ProfileField.Gw, "게이트웨이 IP 형식이 올바르지 않습니다.")
+        if (!Ipv4.isValid(profile.gw)) error(ProfileField.Gw, "게이트웨이 형식 오류")
         dnsCheck(profile.dns, ProfileField.Dns, ::error)
         dnsCheck(profile.dns2, ProfileField.Dns2, ::error)
         if (!Ipv4.isValid(profile.server) || profile.server == "0.0.0.0") {
-            error(ProfileField.Server, "서버 IP 형식이 올바르지 않습니다.")
+            error(ProfileField.Server, "서버 IP 형식 오류")
         }
         portCheck(profile.serverPort, ProfileField.ServerPort, ::error)
         portCheck(profile.localPort, ProfileField.LocalPort, ::error)
         if (profile.rfidDst != "off" && !Ipv4.isValid(profile.rfidDst)) {
-            error(ProfileField.RfidDst, "RFID 송신 IP 는 IP 주소 또는 off 입니다.")
+            error(ProfileField.RfidDst, "RFID 송신 IP 또는 off")
         }
         portCheck(profile.rfidPort, ProfileField.RfidPort, ::error)
         baudCheck(profile.mainBaud, ProfileField.MainBaud, ::error)
         baudCheck(profile.rfidBaud, ProfileField.RfidBaud, ::error)
         if (profile.hbMs != 0 && profile.hbMs !in 100..2000) {
-            error(ProfileField.HbMs, "heartbeat 주기는 0(끔) 또는 100~2000 ms 입니다.")
+            error(ProfileField.HbMs, "heartbeat 0(끔) 또는 100~2000 ms")
         }
         if (profile.blePassword.isEmpty()) {
-            warn(ProfileField.BlePassword, "BLE 비밀번호가 없습니다. 보드에 연결할 때 입력해야 합니다.")
+            warn(ProfileField.BlePassword, "BLE 비밀번호 없음 · 연결 시 입력")
         }
         return issues
     }
@@ -74,14 +74,14 @@ object ProfileValidator {
 
     private fun dnsCheck(value: String, field: ProfileField, error: (ProfileField, String) -> Unit) {
         if (value == "auto") return
-        if (!Ipv4.isValid(value) || value == "0.0.0.0") error(field, "DNS 는 IP 주소 또는 auto 입니다.")
+        if (!Ipv4.isValid(value) || value == "0.0.0.0") error(field, "DNS IP 또는 auto")
     }
 
     private fun portCheck(value: Int, field: ProfileField, error: (ProfileField, String) -> Unit) {
-        if (value !in 1..65535) error(field, "포트는 1~65535 입니다.")
+        if (value !in 1..65535) error(field, "포트 1~65535")
     }
 
     private fun baudCheck(value: Int, field: ProfileField, error: (ProfileField, String) -> Unit) {
-        if (value !in 1200..1000000) error(field, "보드레이트는 1200~1000000 입니다.")
+        if (value !in 1200..1000000) error(field, "보드레이트 1200~1000000")
     }
 }

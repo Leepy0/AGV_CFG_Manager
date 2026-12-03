@@ -96,10 +96,10 @@ class ApplyWorkflow(
             step = ApplyStep.Validate
             report("설정 확인")
             if (channel.state.value !is ChannelState.Connected) {
-                throw StepFailure(ApplyFailure.NotReady("장치에 연결되지 않았습니다."))
+                throw StepFailure(ApplyFailure.NotReady("장치 연결 없음"))
             }
             val before = request.before.config
-                ?: throw StepFailure(ApplyFailure.NotReady("현재 설정을 읽지 못했습니다."))
+                ?: throw StepFailure(ApplyFailure.NotReady("현재 설정 읽기 실패"))
             val target = request.target
             changed = target.diff(before)
             if (changed.isEmpty()) {
@@ -115,7 +115,7 @@ class ApplyWorkflow(
                     return null
                 } catch (lost: BridgeChannelException.Disconnected) {
                     if (attempts >= maxLinkAttempts) throw StepFailure(ApplyFailure.Disconnected(step))
-                    report("연결이 끊겨 다시 연결하는 중")
+                    report("재연결 중")
                     if (!channel.waitReady(reconnectTimeout)) throw StepFailure(ApplyFailure.ReconnectTimeout)
                     step = ApplyStep.SendSet
                 }
@@ -187,11 +187,11 @@ class ApplyWorkflow(
                 currentCoroutineContext().ensureActive()
                 report("설정 전송 ${index + 1}/${keys.size}", index + 1, keys.size)
                 val value = target.wireValue(key)
-                    ?: throw StepFailure(ApplyFailure.InvalidValue(key, "값이 없습니다."))
+                    ?: throw StepFailure(ApplyFailure.InvalidValue(key, "값 없음"))
                 val line = when (val built = BridgeCommands.set(channel.kind, key, value)) {
                     is BridgeCommands.SetLine.Ok -> built.line
                     is BridgeCommands.SetLine.TooLong -> throw StepFailure(
-                        ApplyFailure.InvalidValue(key, "명령이 너무 깁니다 (${built.bytes}바이트, 최대 ${built.max})."),
+                        ApplyFailure.InvalidValue(key, "명령 길이 초과 (${built.bytes}바이트 · 최대 ${built.max})"),
                     )
                     is BridgeCommands.SetLine.Invalid -> throw StepFailure(ApplyFailure.InvalidValue(key, built.reason))
                 }

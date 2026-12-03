@@ -25,7 +25,7 @@ object AgvHints {
             val known = latest[agv]
             if (known == null || entry.at > known.at) latest[agv] = entry
         }
-        return latest.mapValues { (_, entry) -> "${entry.at.take(10)} 에 다른 보드에 설정했습니다" }
+        return latest.mapValues { (_, entry) -> "다른 보드 설정 · ${entry.at.take(10)}" }
     }
 
     /**

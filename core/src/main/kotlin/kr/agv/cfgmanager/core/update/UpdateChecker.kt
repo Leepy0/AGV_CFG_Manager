@@ -27,7 +27,7 @@ class UpdateChecker(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (fallbackFailure: Exception) {
-                throw UpdateFailure("업데이트 정보를 받지 못했습니다. 인터넷 연결을 확인하세요.", fallbackFailure).apply {
+                throw UpdateFailure("업데이트 정보 수신 실패 · 인터넷 확인", fallbackFailure).apply {
                     addSuppressed(manifestFailure)
                 }
             }
@@ -49,10 +49,10 @@ class UpdateChecker(
             if (reply.status !in REDIRECT_STATUS) {
                 throw UpdateFailure("최신 릴리스 응답 코드 ${reply.status}")
             }
-            reply.location ?: throw UpdateFailure("최신 릴리스 주소를 찾지 못했습니다.")
+            reply.location ?: throw UpdateFailure("최신 릴리스 주소 없음")
         }
         val version = TAG.find(location)?.groupValues?.get(1)?.let { UpdateVersion.parse(it) }
-            ?: throw UpdateFailure("최신 릴리스 태그를 읽지 못했습니다.")
+            ?: throw UpdateFailure("최신 릴리스 태그 읽기 실패")
         return LatestRelease(
             version = version,
             versionCode = version.code,
@@ -79,7 +79,7 @@ internal fun readLimited(stream: InputStream, limit: Int): ByteArray {
     while (true) {
         val read = stream.read(buffer)
         if (read < 0) break
-        if (out.size() + read > limit) throw UpdateFailure("업데이트 정보가 너무 큽니다.")
+        if (out.size() + read > limit) throw UpdateFailure("업데이트 정보 용량 초과")
         out.write(buffer, 0, read)
     }
     return out.toByteArray()

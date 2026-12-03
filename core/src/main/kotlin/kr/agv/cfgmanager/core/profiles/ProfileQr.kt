@@ -17,7 +17,7 @@ object ProfileQr {
             includePasswords = includePasswords,
             pretty = false,
         )
-        require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "프로필이 너무 커서 QR 로 만들 수 없습니다." }
+        require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "프로필 용량 초과 · QR 불가" }
         return text
     }
 

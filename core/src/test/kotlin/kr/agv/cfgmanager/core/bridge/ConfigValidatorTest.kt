@@ -174,7 +174,7 @@ class ConfigValidatorTest {
     fun `이미 쓰인 호기 번호는 경고한다`() {
         val report = ConfigValidator.validate(
             validRaw(),
-            ValidationContext(takenAgv = mapOf(7 to "2026-10-02 에 다른 보드에 설정됐습니다")),
+            ValidationContext(takenAgv = mapOf(7 to "다른 보드 설정 · 2026-10-02")),
         )
         val warning = report.messagesFor(ConfigKey.AGV).single()
         assertEquals(ValidationCode.DUPLICATE_AGV, warning.code)

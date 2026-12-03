@@ -43,14 +43,14 @@ object FactoryResetWorkflow {
         }
         val eraseLine = firstLine(erase)
         if (!eraseLine.startsWith(ERASED_PREFIX)) {
-            return FactoryResetOutcome.EraseFailed(eraseLine.ifEmpty { "응답이 없습니다" })
+            return FactoryResetOutcome.EraseFailed(eraseLine.ifEmpty { "응답 없음" })
         }
         return try {
             val text = channel.execThenDisconnect(BridgeCommands.reboot())
             when (val parsed = ResponseParsers.parseRebootResult(text)) {
                 ResponseParsers.RebootResult.Rebooting -> FactoryResetOutcome.Rebooting
                 is ResponseParsers.RebootResult.Refused -> FactoryResetOutcome.RebootRefused(parsed.text)
-                ResponseParsers.RebootResult.Unknown -> FactoryResetOutcome.RebootUnknown("재부팅 응답을 해석하지 못했습니다")
+                ResponseParsers.RebootResult.Unknown -> FactoryResetOutcome.RebootUnknown("재부팅 응답 해석 실패")
             }
         } catch (failure: BridgeChannelException.Disconnected) {
             // 재부팅하면서 연결이 먼저 끊기는 경우는 정상 경로다. 다시 붙는 것은 세션이 맡는다.
@@ -65,8 +65,8 @@ object FactoryResetWorkflow {
     private fun firstLine(text: String): String = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
     private fun reasonOf(failure: BridgeChannelException): String = when (failure) {
-        is BridgeChannelException.Timeout -> "응답이 없습니다"
-        is BridgeChannelException.Disconnected -> "연결이 끊겼습니다"
-        is BridgeChannelException.NotConnected -> "연결된 장치가 없습니다"
+        is BridgeChannelException.Timeout -> "응답 없음"
+        is BridgeChannelException.Disconnected -> "연결 끊김"
+        is BridgeChannelException.NotConnected -> "연결 장치 없음"
     }
 }

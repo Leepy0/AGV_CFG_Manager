@@ -24,15 +24,15 @@ data class UpdateManifest(
     /** 매니페스트 값을 검사해 릴리스 정보로 바꾼다. 잘못된 값은 [UpdateFailure]. */
     fun toRelease(): LatestRelease {
         val parsed = UpdateVersion.parse(version)
-            ?: throw UpdateFailure("업데이트 정보의 버전이 올바르지 않습니다.")
+            ?: throw UpdateFailure("업데이트 정보 버전 오류")
         val code = versionCode ?: parsed.code
-        if (code <= 0) throw UpdateFailure("업데이트 정보의 버전 코드가 올바르지 않습니다.")
-        if (!APK_FILE.matches(file)) throw UpdateFailure("업데이트 파일 이름이 올바르지 않습니다.")
+        if (code <= 0) throw UpdateFailure("업데이트 정보 버전 코드 오류")
+        if (!APK_FILE.matches(file)) throw UpdateFailure("업데이트 파일 이름 오류")
         val hash = sha256?.let { value ->
-            if (!SHA256.matches(value)) throw UpdateFailure("업데이트 파일의 sha256 이 올바르지 않습니다.")
+            if (!SHA256.matches(value)) throw UpdateFailure("업데이트 파일 sha256 오류")
             value.lowercase()
         }
-        if (size != null && size <= 0L) throw UpdateFailure("업데이트 파일 크기가 올바르지 않습니다.")
+        if (size != null && size <= 0L) throw UpdateFailure("업데이트 파일 크기 오류")
         return LatestRelease(
             version = parsed,
             versionCode = code,
@@ -56,9 +56,9 @@ data class UpdateManifest(
         fun parse(text: String): UpdateManifest = try {
             json.decodeFromString(serializer(), text)
         } catch (failure: SerializationException) {
-            throw UpdateFailure("업데이트 정보를 읽지 못했습니다.", failure)
+            throw UpdateFailure("업데이트 정보 읽기 실패", failure)
         } catch (failure: IllegalArgumentException) {
-            throw UpdateFailure("업데이트 정보를 읽지 못했습니다.", failure)
+            throw UpdateFailure("업데이트 정보 읽기 실패", failure)
         }
     }
 }
