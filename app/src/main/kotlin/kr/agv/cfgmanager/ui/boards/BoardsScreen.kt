@@ -6,26 +6,27 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import kr.agv.cfgmanager.ui.components.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -51,11 +50,17 @@ import kr.agv.cfgmanager.ble.SignalGrade
 import kr.agv.cfgmanager.ble.isStale
 import kr.agv.cfgmanager.session.BoardRow
 import kr.agv.cfgmanager.session.ConnectStage
-import kr.agv.cfgmanager.session.ConnectFailure
-import kr.agv.cfgmanager.session.ConnectFailureText
 import kr.agv.cfgmanager.ui.components.ActionSpec
+import kr.agv.cfgmanager.ui.components.ActionStyle
+import kr.agv.cfgmanager.ui.components.HelpButton
+import kr.agv.cfgmanager.ui.components.HelpDialog
+import kr.agv.cfgmanager.ui.components.InsetDivider
+import kr.agv.cfgmanager.ui.components.InsetRow
+import kr.agv.cfgmanager.ui.components.WarningLine
+import kr.agv.cfgmanager.ui.components.insetGroup
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
 import kr.agv.cfgmanager.ui.components.SignalBars
+import kr.agv.cfgmanager.ui.components.SectionTitle
 import kr.agv.cfgmanager.ui.components.StatePanel
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
 import kr.agv.cfgmanager.ui.theme.AgvSizes
@@ -72,7 +77,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -144,6 +148,8 @@ fun BoardsContent(
     onSelectProfile: (String) -> Unit = {},
 ) {
     val scanning = ui.scanState == ScanState.Scanning
+    var bootHelpOpen by remember { mutableStateOf(false) }
+    if (bootHelpOpen) HelpDialog(BootHelp) { bootHelpOpen = false }
     Column(modifier = modifier.fillMaxSize().padding(horizontal = AgvSpacing.L)) {
         ProfileBar(ui, onSelectProfile)
         Row(
@@ -151,26 +157,23 @@ fun BoardsContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 스캔 중이라는 말은 상단 연결 칩("찾는 중")과 진행 막대가 이미 알린다. 여기서는 개수만 적는다.
-            Text(
-                text = "찾은 보드 ${ui.rows.size}대",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
+            SectionTitle("보드 ${ui.rows.size}대", modifier = Modifier.weight(1f))
+            HelpButton(BootHelp)
         }
         if (scanning) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
-        HorizontalDivider(modifier = Modifier.padding(vertical = AgvSpacing.Xxs))
+        Spacer(modifier = Modifier.height(AgvSpacing.Xxs))
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (ui.view) {
                 BoardsView.Loading -> StatePanel(
-                    title = "보드를 찾고 있습니다",
-                    body = "보드 가까이에서 기다려 주세요. 10초 뒤 자동으로 멈춥니다.",
+                    title = "찾는 중 · ${ui.secondsLeft()}초",
+                    loading = true,
                 )
                 BoardsView.Empty -> StatePanel(
-                    title = if (ui.scanState == ScanState.Idle) "아직 찾지 않았습니다" else "보이는 보드가 없습니다",
-                    body = "${BoardsHint.BOOT_HINT}\n${BoardsHint.SETUP_WINDOW_HINT}",
+                    title = if (ui.scanState == ScanState.Idle) "찾기 전" else "보드 없음",
+                    primary = ActionSpec("BOOT 방법") { bootHelpOpen = true },
                 )
                 BoardsView.Error -> {
                     val error = ui.error
@@ -184,28 +187,21 @@ fun BoardsContent(
                         )
                     }
                 }
-                BoardsView.Content -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    ui.error?.let { error ->
-                        item { ScanErrorBanner(error, onErrorAction, onOpenAppSettings) }
-                    }
-                    items(ui.arrangedRows(), key = { it.address }) { row ->
-                        val key = row.address.uppercase()
-                        BoardRowItem(
-                            row = row,
-                            nowMs = ui.nowMs,
-                            historyAgv = ui.historyAgv[key],
-                            done = key in ui.doneAddresses,
-                            onClick = { onRowClick(row) },
-                        )
-                        HorizontalDivider()
-                    }
-                    item {
-                        Text(
-                            BoardsHint.BOOT_HINT,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = AgvSpacing.M),
-                        )
+                BoardsView.Content -> Column(modifier = Modifier.fillMaxSize()) {
+                    ui.error?.let { error -> ScanErrorBanner(error, onErrorAction, onOpenAppSettings) }
+                    val arranged = ui.arrangedRows()
+                    LazyColumn(modifier = Modifier.fillMaxWidth().insetGroup()) {
+                        itemsIndexed(arranged, key = { _, row -> row.address }) { index, row ->
+                            val key = row.address.uppercase()
+                            BoardRowItem(
+                                row = row,
+                                nowMs = ui.nowMs,
+                                historyAgv = ui.historyAgv[key],
+                                done = key in ui.doneAddresses,
+                                onClick = { onRowClick(row) },
+                            )
+                            if (index < arranged.lastIndex) InsetDivider()
+                        }
                     }
                 }
             }
@@ -230,20 +226,17 @@ fun BoardsContent(
         }
         // 주요 행동은 하단에 하나: 찾는 중에는 [찾기 중지], 아니면 [보드 찾기] · [다시 찾기]. 비활성 큰 버튼을 두지 않는다.
         if (scanning) {
-            OutlinedButton(
+            PrimaryActionButton(
+                text = "찾기 중지",
                 onClick = onStop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(AgvSizes.PrimaryAction)
-                    .padding(bottom = AgvSpacing.M),
-            ) {
-                Text("찾기 중지", style = MaterialTheme.typography.titleMedium)
-            }
+                modifier = Modifier.padding(bottom = AgvSpacing.S),
+                style = ActionStyle.Tinted,
+            )
         } else {
             PrimaryActionButton(
                 text = if (ui.scanState == ScanState.Idle) "보드 찾기" else "다시 찾기",
                 onClick = onPrimary,
-                modifier = Modifier.padding(bottom = AgvSpacing.M),
+                modifier = Modifier.padding(bottom = AgvSpacing.S),
             )
         }
     }
@@ -272,15 +265,20 @@ private fun ProfileBar(ui: BoardsUi, onSelect: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("현장", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(AgvSizes.LabelColumn))
+            Text("프로필", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(AgvSizes.LabelColumn))
             Box(modifier = Modifier.weight(1f)) {
                 OutlinedButton(
                     onClick = { menuOpen = true },
                     enabled = ui.profiles.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
                 ) {
-                    Text(selected?.name ?: "프로필 선택", modifier = Modifier.weight(1f))
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+                    Text(selected?.name ?: "선택", modifier = Modifier.weight(1f))
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(AgvSizes.IconSmall),
+                    )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     ui.profiles.forEach { option ->
@@ -295,18 +293,17 @@ private fun ProfileBar(ui: BoardsUi, onSelect: (String) -> Unit) {
                 }
             }
         }
-        Text(
-            if (selected == null) {
-                "프로필을 고르세요. 더보기 > 프로필에서 만들 수 있습니다."
-            } else {
-                "연결하면 이 프로필 값이 채워집니다" +
-                    (ui.nextAgv?.let { " · 다음 호기 제안 ${"%02d".format(it)}" } ?: "")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            // 드롭다운 버튼의 눈에 보이는 높이는 터치 영역보다 작아서, 위 간격을 띄워야 글자가 버튼에 붙지 않는다.
-            modifier = Modifier.padding(top = AgvSpacing.S, bottom = AgvSpacing.S),
-        )
+        if (selected != null) {
+            ui.nextAgv?.let {
+                Text(
+                    "다음 ${"%02d".format(it)}호기",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 드롭다운 버튼의 눈에 보이는 높이는 터치 영역보다 작아서, 위 간격을 띄워야 글자가 버튼에 붙지 않는다.
+                    modifier = Modifier.padding(top = AgvSpacing.S, bottom = AgvSpacing.S),
+                )
+            }
+        }
     }
 }
 
@@ -318,43 +315,35 @@ fun BoardRowItem(row: BoardRow, nowMs: Long, historyAgv: Int?, done: Boolean, on
     val setupText = when (val number = row.agvNumber) {
         null -> "호기 미확인"
         1 -> "설정 없음(01)"
-        else -> "${number}호기 설정됨"
+        else -> "${"%02d".format(number)}호기"
     }
     val subtitle = buildString {
         append(setupText)
-        historyAgv?.let { append(" · 이력: ${"%02d".format(it)}호기") }
+        historyAgv?.let { append(" · 이력 ${"%02d".format(it)}호기") }
         if (done) append(" · 완료")
         if (row.isUsb) append(" · USB 직결") else append(" · ${row.rssi} dBm · ${grade.label}")
         if (stale) append(" · 오래됨")
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = AgvSizes.ListRowMin)
-            .alpha(if (stale) 0.5f else 1f)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = AgvSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    InsetRow(modifier = Modifier.alpha(if (stale) 0.5f else 1f), onClick = onClick) {
         SignalBars(rssi = row.rssi, dim = stale)
         Column(modifier = Modifier.weight(1f).padding(start = AgvSpacing.M)) {
             Text(
                 row.name,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "연결",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(AgvSizes.IconLarge),
         )
     }
 }
@@ -367,24 +356,14 @@ private fun ScanErrorBanner(
     onOpenAppSettings: () -> Unit,
 ) {
     val (primary, _) = errorActions(error, onErrorAction, onOpenAppSettings)
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = AgvSpacing.S)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = AgvSpacing.S)) {
         // 블루투스가 막혀도 USB 로는 작업할 수 있으니 알람(빨강)이 아니라 경고(주의색 + 아이콘 + 글자)로 보인다.
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Filled.Warning, contentDescription = null, tint = AgvTheme.status.warn)
-            Spacer(modifier = Modifier.width(AgvSpacing.S))
-            Text(
-                ScanErrorText.title(error),
-                style = MaterialTheme.typography.bodyMedium,
-                color = AgvTheme.status.warn,
-            )
-        }
-        Text(
-            "USB 로 연결한 보드는 계속 보입니다.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        WarningLine(ScanErrorText.title(error))
         primary?.let { action ->
-            TextButton(onClick = action.onClick, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) {
+            TextButton(
+                onClick = action.onClick,
+                modifier = Modifier.heightIn(min = AgvSizes.TouchMin).padding(start = AgvSizes.IconMedium + AgvSpacing.S),
+            ) {
                 Text(action.label)
             }
         }
@@ -421,29 +400,18 @@ fun ConnectSheetView(
     var showPassword by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AgvSpacing.L).padding(bottom = AgvSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = AgvSpacing.L).padding(bottom = AgvSpacing.L),
+            verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
         ) {
-            Text(sheet.row.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sheet.row.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             StageSteps(current = sheet.stage, failed = sheet.failure != null)
 
             if (sheet.busy) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    "보드와 연결하는 중입니다. 휴대폰을 보드 가까이에 두세요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             sheet.failure?.let { failure ->
-                FailureText(failure)
-            }
-            if (sheet.row.isUsb && !sheet.busy) {
-                Text(
-                    "USB 케이블로 직접 연결합니다. 로그인은 필요 없습니다.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                WarningLine(ConnectFailureLabel.of(failure), alarm = true)
             }
             if (!sheet.busy && !sheet.row.isUsb) {
                 OutlinedTextField(
@@ -462,14 +430,9 @@ fun ConnectSheetView(
                             onClick = { showPassword = !showPassword },
                             modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
                         ) {
-                            Text(if (showPassword) "숨김" else "표시")
+                            Text(if (showPassword) "숨기기" else "보기")
                         }
                     },
-                )
-                Text(
-                    "기본값은 agvsetup 입니다. 틀리면 남은 시도 횟수를 알려 드립니다.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (sheet.busy) {
@@ -504,28 +467,11 @@ private fun StageSteps(current: ConnectStage?, failed: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (done) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = color)
-                    Spacer(modifier = Modifier.width(AgvSpacing.Xxs))
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = color, modifier = Modifier.size(AgvSizes.IconMedium))
+                    Spacer(modifier = Modifier.width(AgvSpacing.S))
                 }
-                Text(
-                    "${index + 1} $label",
-                    style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                    color = color,
-                )
+                Text("${index + 1} $label", style = MaterialTheme.typography.titleSmall, color = color)
             }
         }
-    }
-}
-
-@Composable
-private fun FailureText(failure: ConnectFailure) {
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(Icons.Filled.Warning, contentDescription = null, tint = AgvTheme.status.alarm)
-        Spacer(modifier = Modifier.width(AgvSpacing.S))
-        Text(
-            ConnectFailureText.message(failure),
-            style = MaterialTheme.typography.bodyMedium,
-            color = AgvTheme.status.alarm,
-        )
     }
 }

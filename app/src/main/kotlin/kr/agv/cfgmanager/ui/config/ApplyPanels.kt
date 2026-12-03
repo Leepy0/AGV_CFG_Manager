@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import kr.agv.cfgmanager.ui.components.OutlinedButton
@@ -35,7 +36,13 @@ import kr.agv.cfgmanager.apply.ProgressRow
 import kr.agv.cfgmanager.apply.ResultAction
 import kr.agv.cfgmanager.apply.RowState
 import kr.agv.cfgmanager.ble.SignalGrade
+import kr.agv.cfgmanager.ui.components.ActionStyle
+import kr.agv.cfgmanager.ui.components.BottomActionArea
+import kr.agv.cfgmanager.ui.components.InsetDivider
+import kr.agv.cfgmanager.ui.components.InsetKeyValueRow
+import kr.agv.cfgmanager.ui.components.InsetSection
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
+import kr.agv.cfgmanager.ui.components.WarningLine
 import kr.agv.cfgmanager.ui.theme.AgvSizes
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
 import kr.agv.cfgmanager.ui.theme.AgvTheme
@@ -51,7 +58,7 @@ fun ApplyProgressPanel(running: ApplyUi.Running, onCancel: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
     ) {
         val mode = if (running.saveOnly) " (저장만)" else ""
-        Text("적용 중 · ${running.agv}호기$mode", style = MaterialTheme.typography.titleMedium)
+        Text("적용 중 · ${agvLabel(running.agv)}$mode", style = MaterialTheme.typography.titleMedium)
         Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
             ApplyProgress.rows(running.step).forEach { (row, state) ->
                 ProgressLine(row, state, detail = if (row == ProgressRow.Send && state == RowState.Current && running.total > 0) {
@@ -74,17 +81,8 @@ fun ApplyProgressPanel(running: ApplyUi.Running, onCancel: () -> Unit) {
                 .fillMaxWidth()
                 .heightIn(min = AgvSizes.TouchMin),
         ) {
-            Text("취소")
+            Text(if (running.cancellable) "취소" else "취소 불가")
         }
-        Text(
-            if (running.cancellable) {
-                "취소는 저장 전까지만 됩니다. 적용이 끝날 때까지 화면을 떠나지 마세요."
-            } else {
-                "저장 이후에는 취소할 수 없습니다. 적용이 끝날 때까지 화면을 떠나지 마세요."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -96,14 +94,14 @@ private fun ProgressLine(row: ProgressRow, state: RowState, detail: String?) {
     ) {
         when (state) {
             RowState.Done -> PanelIcon(Icons.Filled.Check, AgvTheme.status.ok)
-            RowState.Current -> CircularProgressIndicator(modifier = Modifier.size(AgvSizes.IconSmall), strokeWidth = AgvSizes.Stroke * 2)
-            RowState.Pending -> Spacer(modifier = Modifier.size(AgvSizes.IconSmall))
+            RowState.Current -> CircularProgressIndicator(modifier = Modifier.size(AgvSizes.IconMedium), strokeWidth = AgvSizes.Stroke * 2)
+            RowState.Pending -> Spacer(modifier = Modifier.size(AgvSizes.IconMedium))
         }
         Spacer(modifier = Modifier.width(AgvSpacing.S))
         Text(
             row.label,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (state == RowState.Pending) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            color = if (state == RowState.Pending) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         val tag = when (state) {
@@ -131,63 +129,59 @@ fun ResultPanel(done: ApplyUi.Done, notice: String?, nextAgv: Int?, onAction: (R
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (view.success) {
-                PanelIcon(Icons.Filled.Check, MaterialTheme.colorScheme.onSurface)
+                PanelIcon(Icons.Filled.Check, AgvTheme.status.ok)
             } else {
                 PanelIcon(Icons.Filled.Warning, AgvTheme.status.alarm)
             }
             Spacer(modifier = Modifier.width(AgvSpacing.S))
             Text(
-                "${done.agv}호기 · ${view.title}",
+                "${agvLabel(done.agv)} · ${view.title}",
                 style = MaterialTheme.typography.titleMedium,
                 color = if (view.success) MaterialTheme.colorScheme.onSurface else AgvTheme.status.alarm,
             )
         }
         view.step?.let { Text("단계: $it", style = MaterialTheme.typography.labelLarge) }
-        Text(view.cause, style = MaterialTheme.typography.bodyMedium)
+        if (!view.success) Text(view.cause, style = MaterialTheme.typography.bodyMedium)
 
         if (view.success && device != null) {
             val rssi = device.status?.wifi?.rssi
-            FactRow("호기", "${done.agv}호기")
-            FactRow("장치 이름", device.name ?: "—")
-            FactRow("IP", device.status?.wifi?.ip ?: device.config?.ip ?: "DHCP")
-            FactRow("RSSI", rssi?.let { "$it dBm (${SignalGrade.of(it).label})" } ?: "—")
-            FactRow("펌웨어", device.fw ?: "—")
+            InsetSection {
+                InsetKeyValueRow("호기", agvLabel(done.agv))
+                InsetDivider()
+                InsetKeyValueRow("장치 이름", device.name ?: "—")
+                InsetDivider()
+                InsetKeyValueRow("IP", device.status?.wifi?.ip ?: device.config?.ip ?: "DHCP")
+                InsetDivider()
+                InsetKeyValueRow("RSSI", rssi?.let { "$it dBm (${SignalGrade.of(it).label})" } ?: "—")
+                InsetDivider()
+                InsetKeyValueRow("펌웨어", device.fw ?: "—")
+            }
         }
         if (done.historyFailed) {
-            Text(
-                "이력 파일에 기록하지 못했습니다. 저장 공간을 확인하세요.",
-                style = MaterialTheme.typography.bodySmall,
-                color = AgvTheme.status.warn,
-            )
+            WarningLine("이력 기록 실패 · 저장 공간 확인")
         }
         notice?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = AgvTheme.status.alarm)
+            WarningLine(it, alarm = true)
         }
 
     }
-    Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(
-            modifier = Modifier.padding(horizontal = AgvSpacing.L, vertical = AgvSpacing.S),
-            verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
-        ) {
-            view.actions.firstOrNull()?.let { first ->
-                PrimaryActionButton(text = actionLabel(first, nextAgv), onClick = { onAction(first) })
-            }
-            view.actions.drop(1).forEachIndexed { index, action ->
-                if (index == 0) {
-                    OutlinedButton(
-                        onClick = { onAction(action) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
-                    ) {
-                        Text(actionLabel(action, nextAgv))
-                    }
-                } else {
-                    TextButton(
-                        onClick = { onAction(action) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
-                    ) {
-                        Text(actionLabel(action, nextAgv))
-                    }
+    BottomActionArea {
+        view.actions.firstOrNull()?.let { first ->
+            PrimaryActionButton(text = actionLabel(first, nextAgv), onClick = { onAction(first) })
+        }
+        view.actions.drop(1).forEachIndexed { index, action ->
+            if (index == 0) {
+                PrimaryActionButton(
+                    text = actionLabel(action, nextAgv),
+                    onClick = { onAction(action) },
+                    style = ActionStyle.Tinted,
+                )
+            } else {
+                TextButton(
+                    onClick = { onAction(action) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
+                ) {
+                    Text(actionLabel(action, nextAgv))
                 }
             }
         }
@@ -195,21 +189,11 @@ fun ResultPanel(done: ApplyUi.Done, notice: String?, nextAgv: Int?, onAction: (R
     }
 }
 
-@Composable
-private fun FactRow(label: String, value: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(AgvSizes.LabelColumn),
-        )
-        Text(value, style = MaterialTheme.typography.bodyMedium)
-    }
-}
+/** 호기 표기: 두 자리 ("02호기"). */
+internal fun agvLabel(n: Int): String = "%02d호기".format(n)
 
 private fun actionLabel(action: ResultAction, nextAgv: Int?): String = when (action) {
-    ResultAction.NextAgv -> "다음 호기 (${nextAgv ?: "-"})"
+    ResultAction.NextAgv -> nextAgv?.let { "다음 ${agvLabel(it)}" } ?: "다음 호기"
     ResultAction.NextBoard -> "다음 보드 고르기"
     ResultAction.Retry -> "다시 시도"
     ResultAction.Console -> "콘솔 보기"

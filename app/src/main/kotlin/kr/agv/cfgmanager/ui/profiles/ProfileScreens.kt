@@ -13,7 +13,6 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kr.agv.cfgmanager.ui.theme.AgvQrColors
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import kr.agv.cfgmanager.ui.components.OutlinedButton
 import kr.agv.cfgmanager.ui.components.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,12 +54,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -75,9 +75,15 @@ import kr.agv.cfgmanager.core.profiles.Profile
 import kr.agv.cfgmanager.core.profiles.ProfileField
 import kr.agv.cfgmanager.core.profiles.ProfileIssue
 import kr.agv.cfgmanager.share.ShareFiles
+import kr.agv.cfgmanager.ui.components.BottomActionArea
 import kr.agv.cfgmanager.ui.components.ConfirmDialog
+import kr.agv.cfgmanager.ui.components.IconLine
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
+import kr.agv.cfgmanager.ui.components.ActionSpec
+import kr.agv.cfgmanager.ui.components.InsetRow
 import kr.agv.cfgmanager.ui.components.SectionTitle
+import kr.agv.cfgmanager.ui.components.SegmentedControl
+import kr.agv.cfgmanager.ui.components.WarningLine
 import kr.agv.cfgmanager.ui.components.StatePanel
 import kr.agv.cfgmanager.ui.theme.AgvSizes
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
@@ -141,7 +147,7 @@ fun ProfileListRoute(container: AppContainer, onOpenProfile: (String?) -> Unit) 
             scanLauncher.launch(
                 ScanOptions()
                     .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt("프로필 QR 을 가운데에 맞추세요")
+                    .setPrompt("프로필 QR 가운데 맞추기")
                     .setBeepEnabled(false)
                     .setOrientationLocked(true),
             )
@@ -151,9 +157,11 @@ fun ProfileListRoute(container: AppContainer, onOpenProfile: (String?) -> Unit) 
     }
 
     var importMenu by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = AgvSpacing.L)) {
-        Spacer(modifier = Modifier.size(AgvSpacing.S))
-        // 주요 행동은 하단 [새 프로필] 하나. 가져오기 · 내보내기는 보조 두 개로 줄여 한 줄에 글자가 꺾이지 않게 한다.
+    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.weight(1f).padding(horizontal = AgvSpacing.L).padding(top = AgvSpacing.S),
+        verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
             Box(modifier = Modifier.weight(1f)) {
                 OutlinedButton(
@@ -184,29 +192,24 @@ fun ProfileListRoute(container: AppContainer, onOpenProfile: (String?) -> Unit) 
         notice?.let { NoticeLine(it, isError = false) }
         message?.let { NoticeLine(it, isError = true) }
 
-        val profiles = doc?.profiles
-        when {
-            profiles == null -> StatePanel(title = "불러오는 중", body = "프로필을 읽고 있습니다.")
-            profiles.isEmpty() -> StatePanel(
-                title = "프로필이 없습니다",
-                body = "현장마다 공통 값을 프로필로 만들면 호기 번호만 바꿔 설정할 수 있습니다.",
-                primary = kr.agv.cfgmanager.ui.components.ActionSpec("새 프로필") { onOpenProfile(null) },
-            )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().insetGroup(),
-                contentPadding = PaddingValues(horizontal = AgvSpacing.L),
-            ) {
-                items(profiles, key = { it.id }) { profile ->
-                    ProfileRow(profile, active = profile.id == doc?.lastProfileId) { onOpenProfile(profile.id) }
-                    InsetDivider()
+        // 목록 영역이 남은 높이를 차지해 [새 프로필] 이 항상 하단에 고정된다.
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val profiles = doc?.profiles
+            when {
+                profiles == null -> StatePanel(title = "불러오는 중", loading = true)
+                profiles.isEmpty() -> StatePanel(title = "프로필 없음")
+                else -> LazyColumn(modifier = Modifier.fillMaxWidth().insetGroup()) {
+                    itemsIndexed(profiles, key = { _, p -> p.id }) { index, profile ->
+                        ProfileRow(profile, active = profile.id == doc?.lastProfileId) { onOpenProfile(profile.id) }
+                        if (index < profiles.lastIndex) InsetDivider()
+                    }
                 }
             }
         }
-        PrimaryActionButton(
-            text = "새 프로필",
-            onClick = { onOpenProfile(null) },
-            modifier = Modifier.padding(vertical = AgvSpacing.M),
-        )
+    }
+        BottomActionArea {
+            PrimaryActionButton(text = "새 프로필", onClick = { onOpenProfile(null) })
+        }
     }
 
     if (exportOpen) {
@@ -236,8 +239,8 @@ fun ProfileListRoute(container: AppContainer, onOpenProfile: (String?) -> Unit) 
     }
     if (warnPasswords) {
         ConfirmDialog(
-            title = "비밀번호를 파일에 넣습니다",
-            text = "Wi-Fi 비밀번호와 BLE 비밀번호가 평문으로 들어갑니다. 파일을 안전한 곳에만 보관하고, 공유 뒤에는 지우세요.",
+            title = "비밀번호 포함",
+            text = "Wi-Fi · BLE 비밀번호 평문 저장\n파일 보관 주의\n공유 후 파일 삭제",
             confirmLabel = "포함",
             danger = true,
             onConfirm = {
@@ -248,39 +251,58 @@ fun ProfileListRoute(container: AppContainer, onOpenProfile: (String?) -> Unit) 
         )
     }
     pending?.let { p ->
-        ConfirmDialog(
-            title = "같은 이름의 프로필이 있습니다",
-            text = "${p.conflicts.joinToString()} 프로필을 가져온 것으로 바꿀까요? 덮어쓰지 않으면 같은 이름은 건너뜁니다.",
-            confirmLabel = "덮어쓰기",
-            dismissLabel = "건너뛰기",
-            danger = true,
-            onConfirm = { vm.confirmImport(overwrite = true) { outcome -> outcome.needsPassword?.let { onOpenProfile(it) } } },
-            onDismiss = { vm.skipConflicts { outcome -> outcome.needsPassword?.let { onOpenProfile(it) } } },
+        ConflictDialog(
+            names = p.conflicts.joinToString(),
+            onOverwrite = { vm.confirmImport(overwrite = true) { outcome -> outcome.needsPassword?.let { onOpenProfile(it) } } },
+            onSkip = { vm.skipConflicts { outcome -> outcome.needsPassword?.let { onOpenProfile(it) } } },
+            onCancel = vm::cancelImport,
         )
     }
 }
 
+/** 같은 이름 가져오기: 바깥 누르기 · 뒤로 가기는 취소(아무 일도 안 함), 기본 초점은 [취소]. */
+@Composable
+private fun ConflictDialog(names: String, onOverwrite: () -> Unit, onSkip: () -> Unit, onCancel: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocus.requestFocus() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("같은 이름 프로필", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+        text = {
+            Text(
+                "$names\n덮어쓰기: 가져온 값으로 교체\n건너뛰기: 기존 값 유지",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onSkip, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) { Text("건너뛰기") }
+                TextButton(onClick = onOverwrite, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) {
+                    Text("덮어쓰기", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = AgvSizes.TouchMin).focusRequester(cancelFocus)) { Text("취소") }
+        },
+    )
+}
+
 @Composable
 private fun ProfileRow(profile: Profile, active: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = AgvSizes.ListRowMin)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = AgvSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    InsetRow(onClick = onClick) {
         Column(modifier = Modifier.weight(1f)) {
             Text(profile.name, style = MaterialTheme.typography.titleMedium)
             Text(
                 ruleSummary(profile),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 buildString {
-                    append(profile.lastUsedAt?.let { "마지막 사용 ${it.take(10)}" } ?: "아직 사용 안 함")
-                    if (profile.blePassword.isEmpty()) append(" · BLE 비밀번호 입력 필요")
+                    append(profile.lastUsedAt?.let { "마지막 사용 ${it.take(10)}" } ?: "사용 기록 없음")
+                    if (profile.blePassword.isEmpty()) append(" · BLE 비밀번호 없음")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (profile.blePassword.isEmpty()) AgvTheme.status.warn else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -311,26 +333,21 @@ private fun ExportDialog(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("프로필 내보내기", style = MaterialTheme.typography.titleMedium) },
+        title = { Text("프로필 내보내기", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
-                CheckRow("SSID 라이브러리도 포함", includeLibrary) { onIncludeLibrary(!includeLibrary) }
+                CheckRow("SSID 라이브러리 포함", includeLibrary) { onIncludeLibrary(!includeLibrary) }
                 CheckRow("비밀번호 포함 (평문)", includePasswords) { onIncludePasswords(!includePasswords) }
-                Text(
-                    if (includePasswords) "비밀번호가 들어갑니다. 파일을 안전하게 보관하세요." else "비밀번호는 기본으로 빠집니다.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (includePasswords) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
         confirmButton = {
-            TextButton(onClick = onSaveFile, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) { Text("파일로 저장") }
-        },
-        dismissButton = {
             Row {
                 TextButton(onClick = onShare, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) { Text("공유") }
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) { Text("취소") }
+                TextButton(onClick = onSaveFile, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) { Text("파일로 저장") }
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) { Text("취소") }
         },
     )
 }
@@ -359,11 +376,11 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
     var qrOpen by remember { mutableStateOf(false) }
     val form = ui.form
     if (!ui.loaded) {
-        StatePanel(title = "불러오는 중", body = "프로필을 읽고 있습니다.")
+        StatePanel(title = "불러오는 중", loading = true)
         return
     }
     if (form == null) {
-        StatePanel(title = "프로필을 찾을 수 없습니다", body = "목록으로 돌아가 다시 고르세요.")
+        StatePanel(title = "프로필 없음", isError = true, primary = ActionSpec("목록") { onBack() })
         return
     }
 
@@ -375,7 +392,6 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
                 .padding(horizontal = AgvSpacing.L),
             verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
         ) {
-            Spacer(modifier = Modifier.size(AgvSpacing.S))
             ui.notice?.let { NoticeLine(it, isError = false) }
             OutlinedButton(
                 onClick = {
@@ -387,14 +403,12 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
 
             SectionTitle("프로필")
             FormField("이름", form.name, { v -> vm.update { it.copy(name = v) } }, issues = ui.issues, field = ProfileField.Name)
-            FormField("메모", form.notes, { v -> vm.update { it.copy(notes = v) } }, issues = ui.issues, field = null)
+            FormField("메모", form.notes, { v -> vm.update { it.copy(notes = v) } }, issues = ui.issues, field = null, singleLine = false)
 
             SectionTitle("Wi-Fi")
-            FormField("SSID", form.ssid, { v -> vm.update { it.copy(ssid = v) } }, issues = ui.issues, field = ProfileField.Ssid)
-            Text(
-                if (ui.libraryPassword) "SSID 라이브러리에 저장된 비밀번호가 있습니다." else "SSID 라이브러리에 비밀번호가 없습니다. 적용할 때 입력하세요.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            FormField(
+                "SSID", form.ssid, { v -> vm.update { it.copy(ssid = v) } }, issues = ui.issues, field = ProfileField.Ssid,
+                trailing = if (ui.libraryPassword) "비밀번호 저장됨" else "비밀번호 없음", trailingWarn = !ui.libraryPassword,
             )
 
             SectionTitle("IP 규칙")
@@ -403,8 +417,8 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
             SectionTitle("네트워크")
             FormField("마스크", form.mask, { v -> vm.update { it.copy(mask = v) } }, issues = ui.issues, field = ProfileField.Mask, keyboard = KeyboardType.Decimal)
             FormField("게이트웨이", form.gw, { v -> vm.update { it.copy(gw = v) } }, issues = ui.issues, field = ProfileField.Gw, keyboard = KeyboardType.Decimal)
-            FormField("DNS (auto 또는 IP)", form.dns, { v -> vm.update { it.copy(dns = v) } }, issues = ui.issues, field = ProfileField.Dns, keyboard = KeyboardType.Ascii)
-            FormField("보조 DNS (auto 또는 IP)", form.dns2, { v -> vm.update { it.copy(dns2 = v) } }, issues = ui.issues, field = ProfileField.Dns2, keyboard = KeyboardType.Ascii)
+            FormField("DNS", form.dns, { v -> vm.update { it.copy(dns = v) } }, issues = ui.issues, field = ProfileField.Dns, keyboard = KeyboardType.Ascii, placeholder = "auto")
+            FormField("보조 DNS", form.dns2, { v -> vm.update { it.copy(dns2 = v) } }, issues = ui.issues, field = ProfileField.Dns2, keyboard = KeyboardType.Ascii, placeholder = "auto")
 
             SectionTitle("서버")
             FormField("서버 IP", form.server, { v -> vm.update { it.copy(server = v) } }, issues = ui.issues, field = ProfileField.Server, keyboard = KeyboardType.Decimal)
@@ -412,11 +426,11 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
             FormField("수신 포트", form.localPort, { v -> vm.update { it.copy(localPort = v) } }, issues = ui.issues, field = ProfileField.LocalPort, keyboard = KeyboardType.Number)
 
             SectionTitle("고급")
-            FormField("RFID 송신 IP (off 또는 IP)", form.rfidDst, { v -> vm.update { it.copy(rfidDst = v) } }, issues = ui.issues, field = ProfileField.RfidDst, keyboard = KeyboardType.Ascii)
+            FormField("RFID 송신 IP", form.rfidDst, { v -> vm.update { it.copy(rfidDst = v) } }, issues = ui.issues, field = ProfileField.RfidDst, keyboard = KeyboardType.Ascii, placeholder = "off")
             FormField("RFID 포트", form.rfidPort, { v -> vm.update { it.copy(rfidPort = v) } }, issues = ui.issues, field = ProfileField.RfidPort, keyboard = KeyboardType.Number)
             FormField("메인보드 보드레이트", form.mainBaud, { v -> vm.update { it.copy(mainBaud = v) } }, issues = ui.issues, field = ProfileField.MainBaud, keyboard = KeyboardType.Number)
             FormField("RFID 보드레이트", form.rfidBaud, { v -> vm.update { it.copy(rfidBaud = v) } }, issues = ui.issues, field = ProfileField.RfidBaud, keyboard = KeyboardType.Number)
-            FormField("heartbeat 주기 (ms, 0=끔)", form.hbMs, { v -> vm.update { it.copy(hbMs = v) } }, issues = ui.issues, field = ProfileField.HbMs, keyboard = KeyboardType.Number)
+            FormField("heartbeat", form.hbMs, { v -> vm.update { it.copy(hbMs = v) } }, issues = ui.issues, field = ProfileField.HbMs, keyboard = KeyboardType.Number, trailing = "ms")
 
             SectionTitle("보드 연결")
             OutlinedTextField(
@@ -437,22 +451,16 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
             if (!ui.isNew) {
                 // 삭제는 되돌릴 수 없으므로 다른 버튼과 떨어진 폼 맨 끝에 두고 위험색으로 구분한다.
                 Spacer(modifier = Modifier.size(AgvSpacing.Xxl))
-                HorizontalDivider()
-                TextButton(
+                OutlinedButton(
                     onClick = { vm.askDelete(true) },
+                    danger = true,
                     modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
-                ) {
-                    Text("이 프로필 삭제…", color = MaterialTheme.colorScheme.error)
-                }
+                ) { Text("프로필 삭제") }
             }
             Spacer(modifier = Modifier.size(AgvSpacing.Xl))
         }
 
-        HorizontalDivider()
-        Column(
-            modifier = Modifier.padding(horizontal = AgvSpacing.L, vertical = AgvSpacing.S),
-            verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
-        ) {
+        BottomActionArea {
             if (!ui.isNew) {
                 Row(horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
                     OutlinedButton(onClick = { vm.duplicate() }, modifier = Modifier.weight(1f).heightIn(min = AgvSizes.TouchMin)) {
@@ -473,10 +481,11 @@ fun ProfileEditRoute(container: AppContainer, profileId: String?, onBack: () -> 
 
     if (ui.confirmDelete) {
         ConfirmDialog(
-            title = "\"${form.name}\" 프로필을 삭제할까요?",
-            text = "삭제하면 되돌릴 수 없습니다. SSID 라이브러리의 비밀번호는 지워지지 않습니다.",
-            confirmLabel = "삭제",
+            title = "\"${form.name}\" 삭제",
+            text = "되돌릴 수 없음\nSSID 라이브러리 비밀번호는 유지",
+            confirmLabel = "프로필 삭제",
             danger = true,
+            cancelFocused = true,
             onConfirm = { vm.delete() },
             onDismiss = { vm.askDelete(false) },
         )
@@ -491,41 +500,27 @@ private fun RuleSection(
     onMode: (RuleMode) -> Unit,
     onUpdate: ((ProfileForm) -> ProfileForm) -> Unit,
 ) {
+    val modes = listOf(RuleMode.Offset, RuleMode.Dhcp, RuleMode.Manual)
     Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(AgvSpacing.M), verticalAlignment = Alignment.CenterVertically) {
-            RuleOption("규칙", form.ruleMode == RuleMode.Offset) { onMode(RuleMode.Offset) }
-            RuleOption("DHCP", form.ruleMode == RuleMode.Dhcp) { onMode(RuleMode.Dhcp) }
-            RuleOption("직접", form.ruleMode == RuleMode.Manual) { onMode(RuleMode.Manual) }
-        }
+        SegmentedControl(
+            options = listOf("규칙", "DHCP", "직접"),
+            selectedIndex = modes.indexOf(form.ruleMode),
+            onSelect = { onMode(modes[it]) },
+        )
         if (form.ruleMode == RuleMode.Offset) {
             FormField("기준 네트워크", form.baseNetwork, { v -> onUpdate { it.copy(baseNetwork = v) } }, issues = issues, field = ProfileField.IpRule, keyboard = KeyboardType.Decimal)
             FormField("오프셋", form.offset, { v -> onUpdate { it.copy(offset = v) } }, issues = emptyList(), field = null, keyboard = KeyboardType.Number)
             val example = form.exampleIp(7)
             Text(
-                if (example != null) "예: 호기 7 → $example" else "예: 이 오프셋으로는 호기 7 의 IP 를 만들 수 없습니다.",
+                if (example != null) "예: 07호기 → $example" else "예: 07호기 → 범위 밖",
                 style = MaterialTheme.typography.titleSmall,
             )
-        } else if (form.ruleMode == RuleMode.Dhcp) {
-            Text("DHCP 서버에서 IP 를 예약하세요. 게이트웨이는 고정 IP 권장.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            Text("적용할 때마다 IP 를 직접 입력합니다.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         issues.filter { it.field == ProfileField.IpRule && form.ruleMode != RuleMode.Offset }.forEach { IssueLine(it) }
     }
 }
 
-@Composable
-private fun RuleOption(label: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier.heightIn(min = AgvSizes.TouchMin).clickable(role = Role.RadioButton, onClick = onSelect),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-/** 입력 한 칸: 이름 · 입력 · 해당 항목의 검사 문구. 항목이 null 이면 검사 문구를 붙이지 않는다. */
+/** 입력 한 칸: 이름 · 입력 · 해당 항목의 검사 문구. 항목이 null 이면 검사 문구를 붙이지 않는다. [trailing] 은 입력칸 끝 단어(단위 · 상태). */
 @Composable
 private fun FormField(
     label: String,
@@ -534,6 +529,10 @@ private fun FormField(
     issues: List<ProfileIssue>,
     field: ProfileField?,
     keyboard: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    placeholder: String? = null,
+    trailing: String? = null,
+    trailingWarn: Boolean = false,
 ) {
     val own = if (field == null) emptyList() else issues.filter { it.field == field }
     Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.Xxs)) {
@@ -541,7 +540,19 @@ private fun FormField(
             value = value,
             onValueChange = onChange,
             label = { Text(label) },
-            singleLine = true,
+            placeholder = placeholder?.let { { Text(it) } },
+            trailingIcon = trailing?.let {
+                {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (trailingWarn) AgvTheme.status.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = AgvSpacing.M),
+                    )
+                }
+            },
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else 3,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             isError = own.any { it.isError },
             modifier = Modifier.fillMaxWidth(),
@@ -552,29 +563,20 @@ private fun FormField(
 
 @Composable
 private fun IssueLine(issue: ProfileIssue) {
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(
-            if (issue.isError) Icons.Filled.Warning else Icons.Filled.Info,
-            contentDescription = null,
-            tint = if (issue.isError) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(AgvSpacing.Xxs))
-        Text(
-            issue.text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (issue.isError) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    IconLine(
+        icon = if (issue.isError) Icons.Filled.Warning else Icons.Filled.Info,
+        tint = if (issue.isError) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
+        text = issue.text,
+    )
 }
 
 @Composable
 private fun NoticeLine(text: String, isError: Boolean) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = if (isError) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    if (isError) {
+        WarningLine(text, alarm = true)
+    } else {
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -584,6 +586,7 @@ private fun CheckRow(label: String, checked: Boolean, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
+        Spacer(modifier = Modifier.width(AgvSpacing.S))
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -611,12 +614,12 @@ private fun ProfileQrDialog(vm: ProfileEditViewModel, onClose: () -> Unit) {
             val bitmap = withContext(Dispatchers.Default) { profileQrBitmap(text.getOrThrow(), QR_PX) }
             QrState.Ready(bitmap)
         } else {
-            QrState.Failed(text.exceptionOrNull()?.message ?: "QR 을 만들지 못했습니다.")
+            QrState.Failed(text.exceptionOrNull()?.message ?: "QR 생성 실패")
         }
     }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("프로필 QR", style = MaterialTheme.typography.titleMedium) },
+        title = { Text("프로필 QR", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -624,7 +627,7 @@ private fun ProfileQrDialog(vm: ProfileEditViewModel, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
             ) {
                 when (val current = state) {
-                    QrState.Loading -> Text("만드는 중입니다.", style = MaterialTheme.typography.bodyMedium)
+                    QrState.Loading -> Text("만드는 중", style = MaterialTheme.typography.bodyMedium)
                     is QrState.Ready -> Surface(color = AgvQrColors.Background) {
                         Image(
                             bitmap = current.bitmap.asImageBitmap(),
@@ -637,15 +640,6 @@ private fun ProfileQrDialog(vm: ProfileEditViewModel, onClose: () -> Unit) {
                 CheckRow("비밀번호 포함 (평문)", includePasswords) {
                     if (includePasswords) includePasswords = false else warnPasswords = true
                 }
-                Text(
-                    if (includePasswords) {
-                        "QR 에 BLE 비밀번호가 들어갑니다. 화면을 다른 사람에게 보이지 마세요."
-                    } else {
-                        "비밀번호는 빠집니다. 받는 휴대폰에서 BLE 비밀번호를 다시 입력합니다."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (includePasswords) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
         confirmButton = {
@@ -654,8 +648,8 @@ private fun ProfileQrDialog(vm: ProfileEditViewModel, onClose: () -> Unit) {
     )
     if (warnPasswords) {
         ConfirmDialog(
-            title = "QR 에 비밀번호를 넣습니다",
-            text = "BLE 비밀번호가 QR 에 평문으로 담깁니다. QR 을 찍을 휴대폰에만 보이게 하세요.",
+            title = "QR 비밀번호 포함",
+            text = "BLE 비밀번호 평문 포함\n촬영할 휴대폰에만 노출",
             confirmLabel = "포함",
             danger = true,
             onConfirm = {

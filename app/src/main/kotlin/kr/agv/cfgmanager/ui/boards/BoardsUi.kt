@@ -4,6 +4,7 @@ import kr.agv.cfgmanager.ble.isStale
 import kr.agv.cfgmanager.session.BoardRow
 import kr.agv.cfgmanager.session.ConnectFailure
 import kr.agv.cfgmanager.session.ConnectStage
+import kr.agv.cfgmanager.ui.components.HelpSpec
 
 /** 스캔 진행 상태. */
 enum class ScanState { Idle, Scanning, Done }
@@ -50,9 +51,9 @@ data class BoardsUi(
     val sheet: ConnectSheet? = null,
     /** 연속 세팅에서 이미 끝낸 보드의 BLE 주소(대문자). "완료" 표식. */
     val doneAddresses: Set<String> = emptySet(),
-    /** BLE 주소(대문자) → 이력에 마지막으로 저장된 호기. "이력: 07호기" 표식. */
+    /** BLE 주소(대문자) → 이력에 마지막으로 저장된 호기. "이력 07호기" 표식. */
     val historyAgv: Map<String, Int> = emptyMap(),
-    /** 연속 세팅이 켜져 있을 때 상단 배너 ("다음: 8호기 · 본사 1공장"). */
+    /** 연속 세팅이 켜져 있을 때 상단 배너 ("다음 08호기 · 본사 1공장"). */
     val batchBanner: String? = null,
     /** 현장 프로필 선택 (보드를 찾기 전에 고른다: 연결 로그인 비밀번호와 채울 값이 여기서 정해진다). */
     val profiles: List<ProfileOption> = emptyList(),
@@ -97,18 +98,35 @@ data class BoardsUi(
     }
 }
 
-/** 스캔 오류 문구 (무엇 · 왜 · 다음 행동). 예외 원문은 넣지 않는다. */
+/** 스캔 오류 제목 (단어). 행동은 버튼이 알린다. 예외 원문은 넣지 않는다. */
 object ScanErrorText {
     fun title(error: ScanError): String = when (error) {
-        is ScanError.Permission -> "근처 기기(블루투스) 권한이 없어 보드를 찾을 수 없습니다."
-        ScanError.BluetoothOff -> "블루투스가 꺼져 있습니다. 블루투스를 켜야 보드를 찾을 수 있습니다."
-        ScanError.LocationOff -> "Android 11 이하는 위치 서비스가 켜져 있어야 BLE 스캔이 됩니다."
-        ScanError.Failed -> "블루투스 스캔을 시작하지 못했습니다. 잠시 후 다시 시도하세요."
+        is ScanError.Permission -> "권한 없음"
+        ScanError.BluetoothOff -> "블루투스 꺼짐"
+        ScanError.LocationOff -> "위치 꺼짐"
+        ScanError.Failed -> "스캔 실패"
     }
 }
 
-/** 스캔 목록이 비었을 때 안내 (BOOT 버튼 · 설정 모드). */
-object BoardsHint {
-    const val BOOT_HINT = "안 보이면: 보드의 BOOT 버튼을 3초 누르면 설정 모드가 열립니다. 첫 설치 보드는 전원만 넣으면 열립니다."
-    const val SETUP_WINDOW_HINT = "설정 모드는 휴대폰 없이 Wi-Fi 연결 상태로 5분이 지나면 닫힙니다."
+/** 연결 실패 한 줄 (단어). 비밀번호는 넣지 않는다. */
+object ConnectFailureLabel {
+    fun of(failure: ConnectFailure): String = when (failure) {
+        ConnectFailure.NotBridge -> "브리지 아님"
+        is ConnectFailure.WrongPassword ->
+            failure.attemptsLeft?.let { "비밀번호 틀림 · 남은 ${it}회" } ?: "비밀번호 틀림"
+        ConnectFailure.TooManyFailures -> "5회 연속 실패 · 연결 끊김"
+        ConnectFailure.GattUnavailable -> "연결 불가"
+        ConnectFailure.Timeout -> "응답 없음"
+        is ConnectFailure.Other -> "연결 실패 · ${failure.detail}"
+    }
 }
+
+/** 설정 모드 도움말 (BOOT 버튼). */
+val BootHelp = HelpSpec(
+    title = "보드가 안 보일 때",
+    lines = listOf(
+        "BOOT 버튼 3초 = 설정 모드",
+        "첫 설치 보드 = 전원만 넣으면 열림",
+        "Wi-Fi 연결 상태로 5분 지나면 닫힘",
+    ),
+)

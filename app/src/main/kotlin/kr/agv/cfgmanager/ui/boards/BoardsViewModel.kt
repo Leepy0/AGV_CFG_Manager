@@ -139,7 +139,7 @@ class BoardsViewModel(private val container: AppContainer) : ViewModel() {
         val wirelessBlock = if (container.isFakeMode()) null else wirelessBlockOf(container.preflight.check())
         val now = now()
         if (lastStartMs != 0L && now - lastStartMs < RESCAN_GAP_MS) {
-            _ui.update { it.copy(notice = "스캔은 6초 간격으로만 시작할 수 있습니다. 잠시 후 다시 누르세요.") }
+            _ui.update { it.copy(notice = "스캔 간격 6초") }
             return
         }
         lastStartMs = now
@@ -275,7 +275,7 @@ class BoardsViewModel(private val container: AppContainer) : ViewModel() {
     private fun doneOf(b: BatchUi): Set<String> = b.state.done.map { it.bleAddress.uppercase() }.toSet()
 
     private fun bannerOf(b: BatchUi): String? =
-        if (!b.enabled) null else "다음: ${b.state.nextAgv}호기 · ${b.profileName ?: "프로필 없음"}"
+        if (!b.enabled) null else "다음 ${"%02d".format(b.state.nextAgv)}호기 · ${b.profileName ?: "프로필 없음"}"
 
     /** 블루투스 쪽 검사 결과를 스캔 오류로 바꾼다. 막히지 않았으면 null. */
     private fun wirelessBlockOf(check: Preflight): ScanError? = when (check) {

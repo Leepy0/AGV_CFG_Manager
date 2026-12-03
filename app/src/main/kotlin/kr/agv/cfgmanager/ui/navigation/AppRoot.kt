@@ -260,7 +260,7 @@ fun AppRoot(container: AppContainer) {
                     )
                 }
                 composable(TopLevelDestination.Diagnostics.route) {
-                    DiagnosticsRoute(container = container)
+                    DiagnosticsRoute(container = container, onOpenWork = { openTab(TopLevelDestination.Work) })
                 }
                 composable(TopLevelDestination.History.route) {
                     HistoryRoute(container = container, onFilled = { openTab(TopLevelDestination.Work) })
@@ -290,16 +290,16 @@ fun AppRoot(container: AppContainer) {
                     )
                 }
                 composable(ROUTE_LIBRARY) {
-                    LibraryRoute(container = container)
+                    LibraryRoute(container = container, onOpenWork = { openTab(TopLevelDestination.Work) })
                 }
                 composable(ROUTE_EXPORT) {
-                    ExportScreen(container = container)
+                    ExportScreen(container = container, onMessage = notify)
                 }
                 composable(ROUTE_MAINBOARD_PKG) {
                     PkgScreen(container = container)
                 }
                 composable(ROUTE_SUMMARY) {
-                    SessionSummaryScreen(container = container, onMessage = notify)
+                    SessionSummaryScreen(container = container, onMessage = notify, onOpenWork = { openTab(TopLevelDestination.Work) })
                 }
                 composable(ROUTE_APP_SETTINGS) {
                     AppSettingsScreen(container = container)

@@ -7,12 +7,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
 import kr.agv.cfgmanager.ui.components.OutlinedButton
 import kr.agv.cfgmanager.ui.components.HorizontalDivider
@@ -53,7 +52,10 @@ import kr.agv.cfgmanager.net.GatewayResult
 import kr.agv.cfgmanager.session.ConsoleKind
 import kr.agv.cfgmanager.session.ConsoleLine
 import kr.agv.cfgmanager.session.LinkStatus
+import kr.agv.cfgmanager.ui.components.ActionSpec
 import kr.agv.cfgmanager.ui.components.ConfirmDialog
+import kr.agv.cfgmanager.ui.components.HelpDialog
+import kr.agv.cfgmanager.ui.components.HelpSpec
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
 import kr.agv.cfgmanager.ui.components.SectionTitle
 import kr.agv.cfgmanager.ui.components.SmallTextAction
@@ -65,7 +67,7 @@ import kr.agv.cfgmanager.ui.theme.AgvTheme
 
 /** 진단 탭: 상태 카드 · 게이트웨이 확인 · 콘솔 · 빠른 명령 · 입력줄 · 주요 행동 [새로고침], 맨 아래 공장 초기화. */
 @Composable
-fun DiagnosticsRoute(container: AppContainer) {
+fun DiagnosticsRoute(container: AppContainer, onOpenWork: () -> Unit) {
     val vm: DiagnosticsViewModel = viewModel(factory = viewModelFactory {
         initializer { DiagnosticsViewModel(container) }
     })
@@ -87,7 +89,8 @@ fun DiagnosticsRoute(container: AppContainer) {
         modifier = Modifier
             .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = AgvSpacing.L),
+            .padding(horizontal = AgvSpacing.L)
+            .padding(top = AgvSpacing.S),
         verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
     ) {
         Row(
@@ -109,11 +112,15 @@ fun DiagnosticsRoute(container: AppContainer) {
             } else {
                 StatePanel(
                     title = if (sessionState.link == LinkStatus.Connecting || sessionState.link == LinkStatus.Reconnecting) {
-                        "연결을 기다리는 중"
+                        "연결 중"
                     } else {
-                        "연결된 장치가 없습니다"
+                        "장치 없음"
                     },
-                    body = "세팅 탭에서 보드를 찾아 연결하면 상태가 여기 보입니다.",
+                    primary = if (sessionState.link == LinkStatus.Connecting || sessionState.link == LinkStatus.Reconnecting) {
+                        null
+                    } else {
+                        ActionSpec("세팅으로", onOpenWork)
+                    },
                 )
             }
         }
@@ -133,12 +140,6 @@ fun DiagnosticsRoute(container: AppContainer) {
                 },
             )
         }
-        ui.error?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = AgvTheme.status.alarm)
-        }
-        ui.resetNotice?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
 
         ConsoleSection(lines = lines, modifier = Modifier.fillMaxWidth().height(AgvSizes.ConsoleHeight))
 
@@ -147,12 +148,13 @@ fun DiagnosticsRoute(container: AppContainer) {
             horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S),
         ) {
             (QUICK_COMMANDS + recent.filterNot { it in QUICK_COMMANDS }).forEach { command ->
-                AssistChip(
+                OutlinedButton(
                     onClick = { if (command in QUICK_COMMANDS) vm.runQuick(command) else vm.recall(command) },
-                    label = { Text(command, style = AgvMonoText) },
                     enabled = connected,
-                    modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
-                )
+                    modifier = Modifier.widthIn(min = AgvSizes.TouchMin * 2).heightIn(min = AgvSizes.TouchMin),
+                ) {
+                    Text(command, style = AgvMonoText)
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +164,7 @@ fun DiagnosticsRoute(container: AppContainer) {
                 enabled = connected,
                 singleLine = true,
                 textStyle = AgvMonoText,
-                placeholder = { Text("명령 입력 (예: stat)") },
+                placeholder = { Text("명령") },
                 isError = ui.inputError != null,
                 modifier = Modifier.weight(1f),
             )
@@ -185,9 +187,9 @@ fun DiagnosticsRoute(container: AppContainer) {
                 onClick = { resetAsk = true },
                 enabled = resetEnabled,
                 danger = true,
-                modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin).padding(bottom = AgvSpacing.M),
+                modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
             ) {
-                Text(if (ui.resetBusy) "초기화 중…" else "공장 초기화…")
+                Text(if (ui.resetBusy) "초기화 중" else "공장 초기화")
             }
             // 스크롤 끝에서도 하단 [새로고침] 과 붙지 않게 아래를 넉넉히 비운다 (잘못 누름 방지).
             Spacer(modifier = Modifier.size(AgvSpacing.Xxl))
@@ -204,15 +206,23 @@ fun DiagnosticsRoute(container: AppContainer) {
     }
     }
 
+    val notice = ui.resetNotice ?: ui.error
+    if (notice != null) {
+        HelpDialog(
+            help = HelpSpec(if (ui.resetNotice != null) "초기화 결과" else "오류", listOf(notice)),
+            onDismiss = vm::clearMessages,
+        )
+    }
+
     if (resetAsk) {
         val target = vm.resetTarget()
         val label = target?.agv?.let { "%02d호기".format(it) } ?: "이 보드"
         ConfirmDialog(
-            title = "$label 설정을 지울까요?",
+            title = "$label 설정 삭제",
             text = buildString {
                 append("대상: ${target?.deviceName ?: "장치 이름 없음"}\n")
-                append("영향: 저장된 Wi-Fi · IP · 서버 설정이 지워지고 보드가 재부팅합니다.\n")
-                append("복구: 프로필이나 SSID 라이브러리가 있으면 다시 적용할 수 있습니다. 그 밖의 값은 되돌릴 수 없습니다.")
+                append("영향: Wi-Fi · IP · 서버 설정 삭제 · 보드 재부팅\n")
+                append("복구: 프로필 · SSID 라이브러리로 재적용 · 그 외 값 복구 불가")
             },
             confirmLabel = "$label 설정 지우기",
             danger = true,
@@ -229,27 +239,30 @@ fun DiagnosticsRoute(container: AppContainer) {
 /** 게이트웨이 PC 확인 줄 (F-D4): [확인] 은 HEAD 한 번, [화면 열기] 는 브라우저. */
 @Composable
 private fun GatewayLine(result: GatewayResult?, busy: Boolean, onCheck: () -> Unit, onOpen: () -> Unit) {
-    // 문구는 한 줄 폭을 다 쓰고, 버튼은 그 아래 오른쪽에 둔다 (버튼 옆에 두면 문구가 좁아 꺾였다).
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("게이트웨이 PC", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            if (busy) "확인하는 중…" else gatewayText(result),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (result is GatewayResult.Responded) AgvTheme.status.ok else MaterialTheme.colorScheme.onSurface,
+        SectionTitle(
+            "게이트웨이 PC",
+            help = HelpSpec("게이트웨이 PC", listOf("응답 없음: 같은 Wi-Fi 확인", "응답 없음: 게이트웨이 PC 전원 확인", "서버 주소 오류: 보드 설정 다시 읽기")),
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (busy) "확인 중" else gatewayText(result),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (result is GatewayResult.Responded) AgvTheme.status.ok else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(start = AgvSpacing.L),
+            )
             SmallTextAction(text = "확인", onClick = onCheck, enabled = !busy)
             SmallTextAction(text = "화면 열기", onClick = onOpen, enabled = result is GatewayResult.Responded)
         }
     }
 }
 
-/** 게이트웨이 확인 결과 문구. 응답 없음은 다음 행동까지 적는다. */
+/** 게이트웨이 확인 결과 단어. 조치는 제목 옆 도움말에 둔다. */
 internal fun gatewayText(result: GatewayResult?): String = when (result) {
-    null -> "아직 확인하지 않았습니다. [확인] 을 누르세요."
-    is GatewayResult.Responded -> "응답 있음 (HTTP ${result.status})"
-    GatewayResult.NoResponse -> "응답 없음. 휴대폰이 같은 Wi-Fi 에 있는지, 게이트웨이 PC 가 켜져 있는지 확인하세요."
-    GatewayResult.InvalidServer -> "서버 주소를 읽지 못했습니다. 보드 설정을 다시 읽으세요."
+    null -> "미확인"
+    is GatewayResult.Responded -> "응답 (HTTP ${result.status})"
+    GatewayResult.NoResponse -> "응답 없음"
+    GatewayResult.InvalidServer -> "서버 주소 오류"
 }
 
 /**
@@ -298,16 +311,15 @@ fun ConsoleSection(lines: List<ConsoleLine>, modifier: Modifier = Modifier) {
         ) {
             if (lines.isEmpty()) {
                 Text(
-                    "아직 주고받은 내용이 없습니다.",
+                    "내용 없음",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(AgvSpacing.M),
+                    modifier = Modifier.padding(AgvSpacing.L),
                 )
             } else {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(AgvSpacing.M),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().padding(AgvSpacing.L),
                 ) {
                     items(lines) { line ->
                         Text(

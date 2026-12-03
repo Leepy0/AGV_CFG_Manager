@@ -115,16 +115,16 @@ class ProfileEditViewModel(private val container: AppContainer, private val prof
     fun importPhoneWifi(context: Context, withSsid: Boolean) {
         val snapshot = PhoneWifi.read(context)
         if (snapshot == null) {
-            uiFlow.value = uiFlow.value.copy(notice = "휴대폰이 Wi-Fi 에 연결되어 있지 않습니다. 현장 Wi-Fi 에 먼저 연결하세요.")
+            uiFlow.value = uiFlow.value.copy(notice = "Wi-Fi 연결 없음")
             return
         }
         val fields = PhoneNetwork.fieldsOf(if (withSsid) snapshot else snapshot.copy(ssid = null))
         val parts = mutableListOf<String>()
         if (fields.missing.isNotEmpty()) parts += "못 가져온 항목: ${fields.missing.joinToString()}"
-        if (fields.fiveGhz) parts += "휴대폰이 5GHz 에 붙어 있습니다. 브리지는 2.4GHz 만 쓰므로 같은 SSID 의 2.4GHz 가 있는지 확인하세요."
+        if (fields.fiveGhz) parts += "5GHz 연결 · 2.4GHz 필요"
         uiFlow.value = uiFlow.value.copy(
             form = uiFlow.value.form?.withPhoneWifi(fields),
-            notice = parts.joinToString(" ").ifEmpty { "현장 Wi-Fi 값을 채웠습니다." },
+            notice = parts.joinToString(" · ").ifEmpty { "Wi-Fi 값 채움" },
         )
     }
 
@@ -133,9 +133,9 @@ class ProfileEditViewModel(private val container: AppContainer, private val prof
      * [includePasswords] 가 참이면 BLE 비밀번호가 든다. 실패하면 사람이 읽을 문구를 담은 예외.
      */
     suspend fun qrText(includePasswords: Boolean): Result<String> {
-        val id = profileId ?: return Result.failure(IllegalStateException("저장한 뒤에 QR 을 만들 수 있습니다."))
+        val id = profileId ?: return Result.failure(IllegalStateException("저장 후 QR 가능"))
         val profile = container.profiles.load().profiles.firstOrNull { it.id == id }
-            ?: return Result.failure(IllegalStateException("프로필을 찾지 못했습니다."))
+            ?: return Result.failure(IllegalStateException("프로필 없음"))
         return runCatching { ProfileQr.encode(profile, includePasswords) }
     }
 

@@ -43,7 +43,7 @@ data class ProfileForm(
     fun numericErrors(): List<ProfileIssue> {
         val errors = mutableListOf<ProfileIssue>()
         fun check(field: ProfileField, label: String, text: String) {
-            if (text.toIntOrNull() == null) errors += ProfileIssue(field, true, "$label 는 숫자로 입력하세요.")
+            if (text.toIntOrNull() == null) errors += ProfileIssue(field, true, "$label 숫자만")
         }
         if (ruleMode == RuleMode.Offset) check(ProfileField.IpRule, "오프셋", offset)
         check(ProfileField.ServerPort, "서버 포트", serverPort)
@@ -51,7 +51,7 @@ data class ProfileForm(
         check(ProfileField.RfidPort, "RFID 포트", rfidPort)
         check(ProfileField.MainBaud, "메인보드 보드레이트", mainBaud)
         check(ProfileField.RfidBaud, "RFID 보드레이트", rfidBaud)
-        check(ProfileField.HbMs, "heartbeat 주기", hbMs)
+        check(ProfileField.HbMs, "heartbeat", hbMs)
         return errors
     }
 

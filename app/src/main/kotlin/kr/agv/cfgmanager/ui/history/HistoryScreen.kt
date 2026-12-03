@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,16 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import kr.agv.cfgmanager.ui.components.SegmentedControl
 import kr.agv.cfgmanager.ui.components.StatusBadge
 import kr.agv.cfgmanager.ui.components.InsetDivider
 import kr.agv.cfgmanager.ui.components.insetGroup
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import kr.agv.cfgmanager.ui.components.OutlinedButton
@@ -37,10 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -53,6 +45,8 @@ import kr.agv.cfgmanager.core.history.HistoryEntry
 import kr.agv.cfgmanager.core.history.HistoryView
 import kr.agv.cfgmanager.share.ShareFiles
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
+import kr.agv.cfgmanager.ui.components.InsetListItem
+import kr.agv.cfgmanager.ui.components.SectionTitle
 import kr.agv.cfgmanager.ui.components.SmallTextAction
 import kr.agv.cfgmanager.ui.components.StatePanel
 import kr.agv.cfgmanager.ui.theme.AgvSizes
@@ -81,11 +75,7 @@ fun HistoryRoute(container: AppContainer, onFilled: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = AgvSpacing.L)) {
         Spacer(modifier = Modifier.size(AgvSpacing.S))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "이력 ${visible.size}건",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
+            SectionTitle("이력 ${visible.size}건", modifier = Modifier.weight(1f))
             SmallTextAction(
                 text = "CSV 공유",
                 enabled = visible.isNotEmpty(),
@@ -103,7 +93,7 @@ fun HistoryRoute(container: AppContainer, onFilled: () -> Unit) {
             value = ui.query,
             onValueChange = vm::setQuery,
             singleLine = true,
-            label = { Text("검색 (프로필 · 호기 · 장치 · IP · SSID)") },
+            label = { Text("검색") },
             modifier = Modifier.fillMaxWidth(),
         )
         SegmentedControl(
@@ -114,32 +104,24 @@ fun HistoryRoute(container: AppContainer, onFilled: () -> Unit) {
         )
 
         when {
-            !ui.loaded -> StatePanel(title = "불러오는 중", body = "이력을 읽고 있습니다.")
+            !ui.loaded -> StatePanel(title = "읽는 중", loading = true)
             ui.failed -> StatePanel(
-                title = "이력을 읽지 못했습니다",
-                body = "저장 공간을 확인한 뒤 다시 시도하세요.",
+                title = "읽기 실패",
                 isError = true,
                 primary = kr.agv.cfgmanager.ui.components.ActionSpec("다시 시도") { vm.reload() },
             )
-            ui.all.isEmpty() -> StatePanel(
-                title = "아직 기록이 없습니다",
-                body = "적용을 한 번 마치면 여기에 성공과 실패가 모두 남습니다.",
-            )
+            ui.all.isEmpty() -> StatePanel(title = "기록 없음")
             visible.isEmpty() -> StatePanel(
-                title = "조건에 맞는 기록이 없습니다",
-                body = "검색어나 기간을 바꿔 보세요.",
+                title = "결과 없음",
                 primary = kr.agv.cfgmanager.ui.components.ActionSpec("검색 지우기") {
                     vm.setQuery("")
                     vm.setPeriod(HistoryPeriod.All)
                 },
             )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().insetGroup(),
-                contentPadding = PaddingValues(horizontal = AgvSpacing.L),
-            ) {
-                items(visible) { entry ->
+            else -> LazyColumn(modifier = Modifier.fillMaxWidth().insetGroup()) {
+                itemsIndexed(visible) { index, entry ->
                     HistoryRow(entry) { vm.select(entry) }
-                    InsetDivider()
+                    if (index < visible.lastIndex) InsetDivider()
                 }
             }
         }
@@ -166,46 +148,23 @@ fun HistoryRoute(container: AppContainer, onFilled: () -> Unit) {
 @Composable
 private fun HistoryRow(entry: HistoryEntry, onClick: () -> Unit) {
     val success = HistoryView.isSuccess(entry.result)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = AgvSizes.ListRowMin)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = AgvSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "${formatAt(entry.at)} · ${entry.profileName ?: "프로필 없음"} · ${agvText(entry.agv)}",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    InsetListItem(
+        title = "${formatAt(entry.at)} · ${entry.profileName ?: "프로필 없음"} · ${agvText(entry.agv)}",
+        subtitle = listOfNotNull(entry.deviceName, entry.ip).joinToString(" · ").ifEmpty { "장치 정보 없음" },
+        trailing = {
+            StatusBadge(
+                HistoryView.resultLabel(entry.result),
+                color = if (success) AgvTheme.status.ok else AgvTheme.status.alarm,
             )
-            Text(
-                listOfNotNull(entry.deviceName, entry.ip).joinToString(" · ").ifEmpty { "장치 정보 없음" },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            if (success) Icons.Filled.Check else Icons.Filled.Warning,
-            contentDescription = null,
-            tint = if (success) MaterialTheme.colorScheme.onSurfaceVariant else AgvTheme.status.alarm,
-            modifier = Modifier.size(AgvSizes.IconSmall),
-        )
-        StatusBadge(
-            HistoryView.resultLabel(entry.result),
-            color = if (success) MaterialTheme.colorScheme.onSurfaceVariant else AgvTheme.status.alarm,
-        )
-    }
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable
 private fun HistoryDetail(entry: HistoryEntry, onFill: () -> Unit, onCopyLabel: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = AgvSpacing.L).padding(bottom = AgvSpacing.L),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AgvSpacing.L).padding(bottom = AgvSpacing.L),
         verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
     ) {
         Text("${agvText(entry.agv)} · ${HistoryView.resultLabel(entry.result)}", style = MaterialTheme.typography.titleMedium)
@@ -217,7 +176,7 @@ private fun HistoryDetail(entry: HistoryEntry, onFill: () -> Unit, onCopyLabel: 
         DetailRow("MAC", entry.mac ?: "—")
         DetailRow("BLE 주소", entry.bleAddress ?: "—")
         DetailRow("펌웨어", entry.fw ?: "—")
-        DetailRow("연결", if (entry.channel == "fake") "가짜 브리지" else "BLE")
+        DetailRow("연결", if (entry.channel == "fake") "모의 브리지" else "BLE")
         DetailRow("작업", if (entry.action == "apply") "적용" else entry.action)
         DetailRow("RSSI", entry.rssi?.let { "$it dBm" } ?: "—")
         if (entry.note.isNotBlank()) DetailRow("메모", entry.note)
@@ -231,12 +190,12 @@ private fun HistoryDetail(entry: HistoryEntry, onFill: () -> Unit, onCopyLabel: 
 @Composable
 private fun DetailRow(label: String, value: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(AgvSizes.LabelColumn))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(AgvSizes.LabelColumn).alignByBaseline())
+        Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.alignByBaseline())
     }
 }
 
-private fun agvText(agv: Int?): String = agv?.let { "%02d호기".format(it) } ?: "호기 —"
+private fun agvText(agv: Int?): String = agv?.let { "%02d호기".format(it) } ?: "호기 없음"
 
 private fun labelText(entry: HistoryEntry): String =
     listOfNotNull(

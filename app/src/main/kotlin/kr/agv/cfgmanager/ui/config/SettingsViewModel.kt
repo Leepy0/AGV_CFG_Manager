@@ -373,14 +373,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             session.closeSetupMode()
                 .onSuccess { apply.dismiss() }
-                .onFailure { failure -> setNotice(failure.message ?: "설정 모드를 닫지 못했습니다.") }
+                .onFailure { failure -> setNotice(failure.message ?: "설정 모드 닫기 실패") }
         }
     }
 
     /** 적용 직전 값으로 되돌린다 (결과 카드의 [이전 값으로 복원]). 저장한 값이 없으면 이유를 카드에 남긴다. */
     fun restore() {
         viewModelScope.launch {
-            if (!apply.restore()) setNotice("복원할 이전 값이 없습니다.")
+            if (!apply.restore()) setNotice("복원할 값 없음")
         }
     }
 
@@ -390,7 +390,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             when (val outcome = session.reboot()) {
                 is RebootOutcome.Rebooting -> apply.dismiss()
                 is RebootOutcome.Refused -> setNotice(outcome.text)
-                is RebootOutcome.Failed -> setNotice(outcome.failure.message ?: "재부팅 요청을 보내지 못했습니다.")
+                is RebootOutcome.Failed -> setNotice(outcome.failure.message ?: "재부팅 요청 실패")
             }
         }
     }
@@ -527,10 +527,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private fun linkNote(link: LinkStatus, hasDraft: Boolean): String? = when {
         link == LinkStatus.Connected -> null
         link == LinkStatus.Rebooting || link == LinkStatus.Reconnecting ->
-            "보드를 다시 찾는 중입니다. 연결되면 자동으로 이어집니다."
-        link == LinkStatus.Connecting -> "보드에 연결하는 중입니다."
-        hasDraft -> "연결이 끊겼습니다. 세팅 탭에서 다시 연결하세요."
-        else -> "세팅 탭에서 연결하세요."
+            "보드 다시 찾는 중"
+        link == LinkStatus.Connecting -> "보드 연결 중"
+        hasDraft -> "연결 끊김"
+        else -> "보드 없음"
     }
 
     private fun isSuccess(result: ApplyResult): Boolean =

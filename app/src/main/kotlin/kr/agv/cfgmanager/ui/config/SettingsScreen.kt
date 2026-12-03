@@ -5,6 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +37,7 @@ import kr.agv.cfgmanager.ui.components.OutlinedButton
 import kr.agv.cfgmanager.ui.components.insetGroup
 import kr.agv.cfgmanager.ui.components.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import kr.agv.cfgmanager.ui.components.Switch
 import androidx.compose.material3.Text
@@ -68,8 +74,14 @@ import kr.agv.cfgmanager.core.bridge.CfgState
 import kr.agv.cfgmanager.core.bridge.ConfigKey
 
 import kr.agv.cfgmanager.ui.components.ConfirmDialog
+import kr.agv.cfgmanager.ui.components.BottomActionArea
+import kr.agv.cfgmanager.ui.components.HelpSpec
+import kr.agv.cfgmanager.ui.components.IconLine
+import kr.agv.cfgmanager.ui.components.InsetGroup
+import kr.agv.cfgmanager.ui.components.InsetListItem
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
 import kr.agv.cfgmanager.ui.components.SectionTitle
+import kr.agv.cfgmanager.ui.components.WarningLine
 import kr.agv.cfgmanager.ui.theme.AgvSizes
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
 import kr.agv.cfgmanager.ui.theme.AgvStepperText
@@ -130,13 +142,13 @@ fun SettingsRoute(
         if (confirmRestore && done != null) {
             // 되돌리면 지금 값 위에 이전 값을 다시 저장하고 재부팅한다. 이름과 영향을 적고 기본 선택은 취소다.
             ConfirmDialog(
-                title = "${done.agv}호기를 이전 값으로 복원할까요?",
-                text = "적용 직전 값을 다시 저장하고 재부팅합니다. " + if (done.restorePasswordKnown) {
-                    "Wi-Fi 비밀번호도 함께 되돌립니다."
+                title = "이전 값으로 복원",
+                text = "${agvLabel(done.agv)}\n· 적용 직전 값 재저장 · 재부팅\n" + if (done.restorePasswordKnown) {
+                    "· Wi-Fi 비밀번호 복원"
                 } else {
-                    "이전 Wi-Fi 비밀번호는 알 수 없어 보내지 않습니다. 비밀번호를 바꿨다면 새 비밀번호가 남습니다."
+                    "· 이전 Wi-Fi 비밀번호 모름 · 미전송\n· 비밀번호 변경 시 새 비밀번호 유지"
                 },
-                confirmLabel = "${done.agv}호기 복원",
+                confirmLabel = "복원",
                 cancelFocused = true,
                 onConfirm = {
                     confirmRestore = false
@@ -163,10 +175,10 @@ private fun FormBody(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = AgvSpacing.L),
+            .padding(horizontal = AgvSpacing.L)
+            .padding(top = AgvSpacing.S),
         verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
     ) {
-        Spacer(modifier = Modifier.size(AgvSpacing.S))
         ui.linkNote?.let { note ->
             NoticeLine(note, isError = false)
         }
@@ -177,14 +189,14 @@ private fun FormBody(
         ui.notice?.let { NoticeLine(it, isError = true) }
         if (draft == null) {
             Text(
-                "보드를 연결하면 설정 값이 여기에 채워집니다.",
+                "보드 없음",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
                 onClick = onOpenBoards,
                 modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
-            ) { Text("다른 보드 고르기") }
+            ) { Text("보드 선택") }
             return@Column
         }
         val editable = ui.linked
@@ -192,7 +204,6 @@ private fun FormBody(
         SummaryCard(ui, onEditProfile)
         SwitchRow(
             title = "연속 모드",
-            summary = "끝나면 다음 호기로 이어서 세팅합니다",
             checked = ui.batch.enabled,
             enabled = true,
             onToggle = { vm.setBatch(!ui.batch.enabled) },
@@ -211,16 +222,15 @@ private fun FormBody(
         }
         SwitchRow(
             title = "저장만",
-            summary = "재부팅은 나중에 합니다",
             checked = ui.saveOnly,
             enabled = ui.linked,
             onToggle = { vm.setSaveOnly(!ui.saveOnly) },
         )
-        SectionTitle("Wi-Fi")
+        FormSectionTitle("Wi-Fi")
         SsidField(ui, vm, editable)
         PasswordField(ui, vm, editable)
 
-        SectionTitle("네트워크")
+        FormSectionTitle("네트워크", IP_HELP)
         IpModeRow(ui, vm, editable)
         ConfigInput(ui, vm, ConfigKey.IP, "IP", editable && draft.ipMode == IpMode.Manual, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.IP))
         ui.ruleMismatchIp?.let { ruleIp ->
@@ -228,18 +238,11 @@ private fun FormBody(
                 Box(modifier = Modifier.weight(1f)) {
                     NoticeLine("규칙과 다름 · 규칙값 $ruleIp", isError = false)
                 }
-                TextButton(
-                    onClick = { vm.useRuleIp() },
-                    enabled = editable,
-                    modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
-                ) { Text("규칙값으로") }
+                EndTextButton("규칙값으로", enabled = editable) { vm.useRuleIp() }
             }
         }
         if (draft.ipMode == IpMode.Dhcp) {
-            NoticeLine(
-                "게이트웨이는 고정 IP 권장 (ACS agvOpCtrl 과 일치해야 함). DHCP 를 쓰면 DHCP 서버에서 IP 를 예약하세요.",
-                isError = false,
-            )
+            NoticeLine("DHCP · IP 예약 필요", isError = false)
         }
         ConfigInput(ui, vm, ConfigKey.MASK, "마스크", editable, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.MASK))
         ConfigInput(ui, vm, ConfigKey.GW, "게이트웨이", editable, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.GW))
@@ -251,14 +254,14 @@ private fun FormBody(
         )
         if (FormGroup.Dns in ui.expanded) {
             if (!ui.dnsSupported && ui.device != null) {
-                NoticeLine("이 펌웨어는 DNS 설정을 지원하지 않습니다 (0.5.5 이상 필요). 값은 보내지 않습니다.", isError = false)
+                NoticeLine("DNS 미지원 · 펌웨어 0.5.5 이상 필요", isError = false)
             }
             val dnsEnabled = editable && ui.dnsSupported
             ConfigInput(ui, vm, ConfigKey.DNS, "DNS", dnsEnabled, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.DNS))
             ConfigInput(ui, vm, ConfigKey.DNS2, "보조 DNS", dnsEnabled, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.DNS2))
         }
 
-        SectionTitle("서버")
+        FormSectionTitle("서버")
         ConfigInput(ui, vm, ConfigKey.SERVER, "서버 IP", editable, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.SERVER))
         Row(horizontalArrangement = Arrangement.spacedBy(AgvSpacing.M)) {
             Column(modifier = Modifier.weight(1f)) {
@@ -276,11 +279,11 @@ private fun FormBody(
             onToggle = { vm.toggleGroup(FormGroup.Advanced) },
         )
         if (FormGroup.Advanced in ui.expanded) {
-            ConfigInput(ui, vm, ConfigKey.RFID_DST, "RFID 송신 IP (off · 255.255.255.255)", editable, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.RFID_DST))
+            ConfigInput(ui, vm, ConfigKey.RFID_DST, "RFID 송신 IP · off 가능", editable, KeyboardType.Decimal, device = deviceText(ui, ConfigKey.RFID_DST))
             ConfigInput(ui, vm, ConfigKey.RFID_PORT, "RFID 포트", editable, KeyboardType.Number, device = deviceText(ui, ConfigKey.RFID_PORT))
             ConfigInput(ui, vm, ConfigKey.MAIN_BAUD, "메인보드 보드레이트", editable, KeyboardType.Number, device = deviceText(ui, ConfigKey.MAIN_BAUD))
             ConfigInput(ui, vm, ConfigKey.RFID_BAUD, "RFID 보드레이트", editable, KeyboardType.Number, device = deviceText(ui, ConfigKey.RFID_BAUD))
-            ConfigInput(ui, vm, ConfigKey.HB_MS, "heartbeat 주기 (ms, 0=끔)", editable, KeyboardType.Number, device = deviceText(ui, ConfigKey.HB_MS))
+            ConfigInput(ui, vm, ConfigKey.HB_MS, "heartbeat 주기 ms · 0 끔", editable, KeyboardType.Number, device = deviceText(ui, ConfigKey.HB_MS))
         }
 
         Spacer(modifier = Modifier.size(AgvSpacing.Xl))
@@ -321,11 +324,7 @@ private fun ProfileRow(ui: SettingsUi, vm: SettingsViewModel, onEditProfile: (St
             }
         }
         // 프로필을 고르지 않았으면 편집할 대상이 없다. "새 프로필" 로 빠지지 않도록 막는다 (프로필 목록에서 만든다).
-        TextButton(
-            onClick = { ui.selectedProfile?.let { onEditProfile(it.id) } },
-            enabled = ui.selectedProfile != null,
-            modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
-        ) { Text("편집") }
+        EndTextButton("편집", enabled = ui.selectedProfile != null) { ui.selectedProfile?.let { onEditProfile(it.id) } }
     }
 }
 
@@ -334,32 +333,41 @@ private fun ProfileRow(ui: SettingsUi, vm: SettingsViewModel, onEditProfile: (St
 private fun BatchLine(ui: SettingsUi) {
     val next = ui.batchNextAgv
     val profile = ui.batch.profileName
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusIcon(Icons.Filled.Info, MaterialTheme.colorScheme.onSurface)
-        Spacer(modifier = Modifier.width(AgvSpacing.Xxs))
-        Text(
-            "연속 세팅 · 다음: ${next ?: "-"}호기${profile?.let { " · $it" }.orEmpty()}",
-            style = MaterialTheme.typography.titleSmall,
-        )
-    }
+    IconLine(
+        icon = Icons.Filled.Info,
+        tint = MaterialTheme.colorScheme.onSurface,
+        text = "연속 세팅 · 다음 ${next?.let { agvLabel(it) } ?: "-"}${profile?.let { " · $it" }.orEmpty()}",
+        textStyle = MaterialTheme.typography.titleSmall,
+    )
 }
 
 /** 이미 설정된 보드 경고 (F-B2). 자동 채움은 멈춘 상태이고 [덮어쓰기] 를 눌러야 채운다. */
 @Composable
 private fun BatchAdviceBlock(advice: CfgState, vm: SettingsViewModel) {
+    var confirm by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.Xxs)) {
-        NoticeLine(
-            "이미 설정된 보드입니다 (설정 상태: ${if (advice == CfgState.TRIAL) "확인 대기" else "저장됨"}). 자동 채움을 멈췄습니다. 덮어쓰려면 [덮어쓰기] 를 누르세요.",
-            isError = true,
-        )
+        NoticeLine("이미 설정된 보드 · ${if (advice == CfgState.TRIAL) "확인 대기" else "저장됨"}", isError = true)
         OutlinedButton(
-            onClick = { vm.overwriteBatch() },
+            onClick = { confirm = true },
             modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.TouchMin),
         ) { Text("덮어쓰기") }
     }
+    if (confirm) {
+        ConfirmDialog(
+            title = "덮어쓰기",
+            text = "이미 설정된 보드\n· 자동 채움 중지됨\n· 다음 호기 · 프로필 값으로 덮어씀",
+            confirmLabel = "덮어쓰기",
+            cancelFocused = true,
+            onConfirm = {
+                confirm = false
+                vm.overwriteBatch()
+            },
+            onDismiss = { confirm = false },
+        )
+    }
 }
 
-/** 호기 번호: 28sp 숫자 칸과 −/+. 숫자 자판. 다음 번호 제안(이력 기준)을 함께 보인다. */
+/** 호기 번호: 22sp 숫자 칸과 −/+. 숫자 자판. 다음 번호 제안(이력 기준)을 함께 보인다. */
 @Composable
 private fun AgvNumberRow(ui: SettingsUi, vm: SettingsViewModel, editable: Boolean) {
     val draft = ui.draft ?: return
@@ -367,12 +375,16 @@ private fun AgvNumberRow(ui: SettingsUi, vm: SettingsViewModel, editable: Boolea
     val message = ui.check?.messageFor(ConfigKey.AGV)
     Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.Xxs)) {
         // 라벨을 위로 올려 입력칸이 남는 폭을 쓴다. 좁은 폰이나 큰 글꼴에서도 −/+ 가 넘치지 않는다.
-        Text("호기 번호", style = MaterialTheme.typography.labelLarge)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
+        SectionTitle("호기 번호")
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S),
+        ) {
             OutlinedButton(
                 onClick = { vm.stepAgv(-1) },
                 enabled = editable,
-                modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
+                modifier = Modifier.fillMaxHeight().heightIn(min = AgvSizes.TouchMin),
             ) {
                 Text(
                     "−",
@@ -393,7 +405,7 @@ private fun AgvNumberRow(ui: SettingsUi, vm: SettingsViewModel, editable: Boolea
             OutlinedButton(
                 onClick = { vm.stepAgv(1) },
                 enabled = editable,
-                modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
+                modifier = Modifier.fillMaxHeight().heightIn(min = AgvSizes.TouchMin),
             ) {
                 Text(
                     "+",
@@ -411,24 +423,19 @@ private fun AgvNumberRow(ui: SettingsUi, vm: SettingsViewModel, editable: Boolea
                 modifier = Modifier.weight(1f),
             )
             if (ui.device != null) {
-                TextButton(
-                    onClick = { vm.resetToDevice() },
-                    enabled = editable,
-                    modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
-                ) { Text("장치값으로") }
+                EndTextButton("장치값으로", enabled = editable) { vm.resetToDevice() }
             }
         }
         ui.nextAgvHint?.let { hint ->
             if (hint.toString() != agvText) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        NoticeLine("이 프로필의 다음 번호 제안: ${"%02d".format(hint)}호기", isError = false)
-                    }
-                    TextButton(
-                        onClick = { vm.setAgvHint(hint) },
-                        enabled = editable,
-                        modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
-                    ) { Text("${hint}호기로") }
+                    Text(
+                        "다음 ${agvLabel(hint)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EndTextButton("적용", enabled = editable) { vm.setAgvHint(hint) }
                 }
             }
         }
@@ -447,7 +454,7 @@ private fun SummaryCard(ui: SettingsUi, onEditProfile: (String?) -> Unit) {
         shape = MaterialTheme.shapes.medium,
     ) {
         Column(
-            modifier = Modifier.padding(AgvSpacing.M),
+            modifier = Modifier.padding(horizontal = AgvSpacing.L, vertical = AgvSpacing.M),
             verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
         ) {
             // 프로필은 보드를 고르기 전에 정했다. 여기서는 어느 프로필 값인지 보이고, 값을 고치러 갈 수만 있게 한다.
@@ -457,16 +464,12 @@ private fun SummaryCard(ui: SettingsUi, onEditProfile: (String?) -> Unit) {
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
-                    onClick = { ui.selectedProfile?.let { onEditProfile(it.id) } },
-                    enabled = ui.selectedProfile != null,
-                    modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
-                ) { Text("프로필 편집") }
+                EndTextButton("프로필 편집", enabled = ui.selectedProfile != null) { ui.selectedProfile?.let { onEditProfile(it.id) } }
             }
             SummaryLine("Wi-Fi", draft.raw(ConfigKey.SSID).ifEmpty { "—" }, ConfigKey.SSID in ui.changed)
             SummaryLine(
                 "비밀번호",
-                if (pass.isEmpty()) "장치에 있는 값 유지" else "입력됨 (${pass.length}자)",
+                if (pass.isEmpty()) "유지" else "${pass.length}자",
                 ConfigKey.PASS in ui.changed,
             )
             SummaryLine("IP", draft.raw(ConfigKey.IP).ifEmpty { "—" }, ConfigKey.IP in ui.changed)
@@ -482,7 +485,12 @@ private fun SummaryCard(ui: SettingsUi, onEditProfile: (String?) -> Unit) {
 @Composable
 private fun SummaryLine(label: String, value: String, changed: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(AgvSizes.LabelColumn))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(AgvSizes.LabelColumn),
+        )
         Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (changed) {
             StatusIcon(Icons.Filled.Edit, MaterialTheme.colorScheme.primary)
@@ -496,7 +504,7 @@ private fun SummaryLine(label: String, value: String, changed: Boolean) {
 private fun SsidField(ui: SettingsUi, vm: SettingsViewModel, editable: Boolean) {
     val draft = ui.draft ?: return
     var menuOpen by remember { mutableStateOf(false) }
-    FieldBlock(ui, ConfigKey.SSID, "SSID (Wi-Fi 이름)") {
+    FieldBlock(ui, ConfigKey.SSID, "SSID") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = draft.raw(ConfigKey.SSID),
@@ -540,7 +548,7 @@ private fun PasswordField(ui: SettingsUi, vm: SettingsViewModel, editable: Boole
                 onValueChange = { vm.setValue(ConfigKey.PASS, it) },
                 enabled = editable,
                 singleLine = true,
-                placeholder = { Text("비우면 장치 비밀번호 유지 · - 는 오픈 AP") },
+                placeholder = { Text("비움 유지 · - 오픈 AP") },
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = textOptions(if (show) KeyboardType.Ascii else KeyboardType.Password),
                 trailingIcon = {
@@ -560,7 +568,8 @@ private fun PasswordField(ui: SettingsUi, vm: SettingsViewModel, editable: Boole
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = ui.rememberPassword, onCheckedChange = null, enabled = editable)
-                Text("이 비밀번호 저장 (적용 성공 시 SSID 라이브러리에)", style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.width(AgvSpacing.S))
+                Text("이 비밀번호 저장", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -576,15 +585,6 @@ private fun IpModeRow(ui: SettingsUi, vm: SettingsViewModel, editable: Boolean) 
             ModeOption("DHCP", draft.ipMode == IpMode.Dhcp, enabled = editable) { vm.setIpMode(IpMode.Dhcp) }
             ModeOption("직접", draft.ipMode == IpMode.Manual, enabled = editable) { vm.setIpMode(IpMode.Manual) }
         }
-        Text(
-            if (ui.ruleAvailable) {
-                "규칙: 호기 번호로 IP 를 계산합니다${ui.ruleIp?.let { " (지금 $it)" }.orEmpty()}."
-            } else {
-                "규칙(호기 번호로 IP 계산)은 규칙이 있는 프로필을 고르면 쓸 수 있습니다."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -597,6 +597,7 @@ private fun ModeOption(label: String, selected: Boolean, enabled: Boolean, onSel
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(modifier = Modifier.width(AgvSpacing.S))
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,
@@ -675,39 +676,26 @@ private fun FieldMessageLine(message: FieldMessage?) {
 /** 아이콘 + 글자 한 줄 안내. 오류는 알람 색 + 경고 아이콘, 나머지는 보조 글자색. */
 @Composable
 private fun NoticeLine(text: String, isError: Boolean) {
-    Row(verticalAlignment = Alignment.Top) {
-        if (isError) {
-            StatusIcon(Icons.Filled.Warning, AgvTheme.status.alarm)
-        } else {
-            StatusIcon(Icons.Filled.Info, MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(modifier = Modifier.width(AgvSpacing.Xxs))
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isError) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    if (isError) {
+        WarningLine(text, alarm = true)
+        return
     }
+    IconLine(Icons.Filled.Info, MaterialTheme.colorScheme.onSurfaceVariant, text)
 }
 
 @Composable
 private fun ExpandRow(title: String, summary: String, expanded: Boolean, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .insetGroup()
-            .heightIn(min = AgvSizes.ListRowMin)
-            .clickable(role = Role.Button, onClick = onToggle)
-            .padding(horizontal = AgvSpacing.L),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        StatusIcon(
-            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-            MaterialTheme.colorScheme.onSurfaceVariant,
+    InsetGroup {
+        InsetListItem(
+            title = title,
+            subtitle = summary,
+            trailing = {
+                StatusIcon(
+                    if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            onClick = onToggle,
         )
     }
 }
@@ -716,54 +704,57 @@ private fun ExpandRow(title: String, summary: String, expanded: Boolean, onToggl
 private fun BottomBar(ui: SettingsUi, vm: SettingsViewModel) {
     val check = ui.check
     val summary = when {
-        ui.draft == null -> "세팅 탭에서 연결하세요"
-        !ui.linked -> "연결이 끊겨 적용할 수 없습니다"
+        ui.draft == null -> "보드 없음"
+        !ui.linked -> "연결 끊김"
         check == null -> ""
         check.errorCount > 0 -> "변경 ${ui.changed.size}개 · 오류 ${check.errorCount}"
-        ui.changed.isEmpty() -> "바뀐 값이 없습니다"
+        ui.changed.isEmpty() -> "변경 없음"
         else -> "변경 ${ui.changed.size}개 · 검증 통과"
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = AgvSpacing.L, vertical = AgvSpacing.S),
-            verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
-        ) {
-            Text(summary, style = MaterialTheme.typography.titleSmall)
-            PrimaryActionButton(
-                text = if (ui.saveOnly) "저장만" else "적용 (저장 후 재부팅)",
-                onClick = { vm.startApply() },
-                enabled = ui.canApply,
-            )
-        }
+    BottomActionArea {
+        Text(summary, style = MaterialTheme.typography.titleSmall)
+        PrimaryActionButton(
+            text = if (ui.saveOnly) "저장만" else "적용 · 재부팅",
+            onClick = { vm.startApply() },
+            enabled = ui.canApply,
+        )
     }
 }
 
-/** 켜고 끄는 선택 한 줄: 제목 · 한 줄 설명 · 스위치. 줄 전체가 누르는 영역이다 (48dp 이상). */
+/** 켜고 끄는 선택 한 줄: 제목 · 스위치. 줄 전체가 누르는 영역이다. */
 @Composable
-private fun SwitchRow(title: String, summary: String, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .insetGroup()
-            .heightIn(min = AgvSizes.ListRowMin)
-            .clickable(enabled = enabled, role = Role.Switch, onClick = onToggle)
-            .padding(horizontal = AgvSpacing.L),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-            )
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+private fun SwitchRow(title: String, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    InsetGroup {
+        InsetListItem(
+            title = title,
+            trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+            onClick = onToggle,
+            enabled = enabled,
+        )
     }
 }
+
+/** 카드 밖 폼의 섹션 제목: 화면 여백선에 맞춰 필드와 같은 왼쪽선. */
+@Composable
+private fun FormSectionTitle(text: String, help: HelpSpec? = null) {
+    SectionTitle(text, modifier = Modifier.offset(x = -AgvSpacing.L), help = help)
+}
+
+/** 오른쪽 끝에 붙는 글자 버튼: 끝 안쪽 여백 0 으로 여백선에 맞춘다. */
+@Composable
+private fun EndTextButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(start = AgvSpacing.M),
+        modifier = Modifier.heightIn(min = AgvSizes.TouchMin),
+    ) { Text(text) }
+}
+
+private val IP_HELP = HelpSpec(
+    "IP 모드",
+    listOf("규칙 · 호기 번호로 IP 계산 (규칙 있는 프로필)", "DHCP · 서버에서 IP 예약 필요", "직접 · 수동 입력", "게이트웨이 · 고정 IP 권장, ACS 설정과 일치"),
+)
 
 @Composable
 private fun StatusIcon(icon: ImageVector, tint: Color) {

@@ -47,7 +47,7 @@ class BoardsContentTest {
     @Test
     fun 스캔이_끝났는데_보드가_없으면_빈_상태가_안내를_보인다() {
         render(BoardsUi(scanState = ScanState.Done))
-        rule.onNodeWithText("보이는 보드가 없습니다").assertIsDisplayed()
+        rule.onNodeWithText("보드 없음").assertIsDisplayed()
     }
 
     @Test

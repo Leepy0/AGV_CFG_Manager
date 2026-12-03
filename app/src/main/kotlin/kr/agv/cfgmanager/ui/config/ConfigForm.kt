@@ -92,7 +92,7 @@ object ConfigForm {
         if (passwordRequired) {
             messages += FieldMessage(
                 ConfigKey.PASS, true,
-                "이 SSID 의 비밀번호가 SSID 라이브러리에 없습니다. 비밀번호를 입력하거나 - (오픈 AP) 를 입력하세요.",
+                "비밀번호 없음 · 입력 또는 - (오픈 AP)",
             )
         }
         val ip = draft.raw(ConfigKey.IP).trim()
@@ -100,14 +100,14 @@ object ConfigForm {
             val canonical = Ipv4.canonical(ip)
             if (canonical != null) {
                 if (canonical == Ipv4.canonical(draft.raw(ConfigKey.GW).trim())) {
-                    messages += FieldMessage(ConfigKey.IP, true, "IP 와 게이트웨이가 같습니다. 다른 주소를 입력하세요.")
+                    messages += FieldMessage(ConfigKey.IP, true, "IP 와 게이트웨이 동일")
                 }
                 if (canonical == Ipv4.canonical(draft.raw(ConfigKey.SERVER).trim())) {
-                    messages += FieldMessage(ConfigKey.IP, true, "IP 와 서버 IP 가 같습니다. 다른 주소를 입력하세요.")
+                    messages += FieldMessage(ConfigKey.IP, true, "IP 와 서버 IP 동일")
                 }
                 val last = canonical.substringAfterLast('.').toIntOrNull()
                 if (last == 0 || last == 255) {
-                    messages += FieldMessage(ConfigKey.IP, false, "마지막 옥텟이 $last 입니다. 일반 호스트 주소로는 쓰지 않습니다.")
+                    messages += FieldMessage(ConfigKey.IP, false, "마지막 옥텟 $last · 호스트 주소 아님")
                 }
             }
         }

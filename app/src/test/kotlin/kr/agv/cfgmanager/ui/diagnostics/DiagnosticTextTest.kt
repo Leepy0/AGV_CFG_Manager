@@ -15,9 +15,9 @@ class DiagnosticTextTest {
 
     @Test
     fun `게이트웨이 응답 없음 문구는 다음 행동을 말한다`() {
-        assertTrue(gatewayText(GatewayResult.NoResponse).contains("같은 Wi-Fi"))
+        assertEquals("응답 없음", gatewayText(GatewayResult.NoResponse))
         assertTrue(gatewayText(GatewayResult.Responded(200)).contains("HTTP 200"))
-        assertTrue(gatewayText(null).contains("확인"))
+        assertEquals("미확인", gatewayText(null))
     }
 
     @Test

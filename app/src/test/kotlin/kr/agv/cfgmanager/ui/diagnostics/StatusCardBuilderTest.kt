@@ -69,7 +69,7 @@ class StatusCardBuilderTest {
     @Test
     fun `아직 안 읽었으면 새로고침을 안내한다`() {
         val card = StatusCardBuilder.build(null, null, null)
-        assertEquals("상태를 아직 읽지 않았습니다", card.title)
+        assertEquals("상태 미확인", card.title)
         assertTrue(card.hints.single().contains("새로고침"))
     }
 }

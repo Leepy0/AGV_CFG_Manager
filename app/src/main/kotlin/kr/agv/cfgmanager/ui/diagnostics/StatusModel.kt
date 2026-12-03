@@ -26,10 +26,10 @@ object StatusCardBuilder {
     fun build(status: BridgeStatus?, cfgState: CfgState?, fwFallback: String?): StatusCard {
         if (status == null) {
             return StatusCard(
-                title = "상태를 아직 읽지 않았습니다",
+                title = "상태 미확인",
                 emphasis = Emphasis.Normal,
                 items = emptyList(),
-                hints = listOf("[새로고침]을 누르면 stat 을 다시 읽습니다."),
+                hints = listOf("새로고침으로 stat 읽기"),
             )
         }
         val wifi = status.wifi
@@ -80,7 +80,7 @@ object StatusCardBuilder {
                 SetupMode.On -> "열림"
                 SetupMode.Off -> "닫힘"
                 SetupMode.Opening -> "여는 중"
-                SetupMode.Unavailable -> "이 빌드에서 없음"
+                SetupMode.Unavailable -> "미지원"
             }
             items += StatusItem("설정 모드", listOfNotNull(mode, setup.name).joinToString(" · "))
         }
@@ -95,21 +95,21 @@ object StatusCardBuilder {
         val hints = mutableListOf<String>()
         if (wifiUp == false && net != null) {
             when (net.lastReason) {
-                201 -> hints += "AP 를 찾지 못했습니다. SSID 철자, 2.4GHz 인지, 채널 1~13 인지 확인하세요."
-                15, 204 -> hints += "비밀번호가 맞는지 확인하세요."
+                201 -> hints += "AP 미발견 · SSID 철자 · 2.4GHz · 채널 1~13"
+                15, 204 -> hints += "비밀번호 확인"
             }
         }
         if (wifiUp == true && net != null && net.rx == 0L) {
-            hints += "게이트웨이에서 응답이 없습니다. 게이트웨이 화면에서 PING 을 보내 보세요."
+            hints += "게이트웨이 응답 없음 · 게이트웨이 화면에서 PING"
         }
         if (net != null && net.rxForeign > 0L) {
-            hints += "다른 서버(PC)의 패킷이 들어옵니다. 브리지 server IP 가 게이트웨이 PC 와 같은지 확인하세요."
+            hints += "다른 서버 패킷 수신 · 브리지 server IP 와 게이트웨이 PC 일치 확인"
         }
         if (status.dsp?.isNoPartition == true) {
-            hints += "구 파티션 보드입니다. PC 에서 USB 로 파티션 포함 굽기가 필요합니다 (FLASH_GUIDE 3-2)."
+            hints += "구 파티션 보드 · PC USB 로 파티션 포함 굽기 (FLASH_GUIDE 3-2)"
         }
         if ((status.cfgState ?: cfgState) == CfgState.TRIAL) {
-            hints += "서버 원격 설정이 확인 대기 중입니다. 여기서 저장하면 즉시 확정됩니다."
+            hints += "서버 원격 설정 확인 대기 · 여기서 저장하면 즉시 확정"
         }
         return StatusCard(title, emphasis, items, hints)
     }

@@ -30,9 +30,9 @@ class BoardsUiTest {
     }
 
     @Test
-    fun `권한 오류 문구는 무엇과 왜를 말한다`() {
+    fun `권한 오류는 단어형이다`() {
         val text = ScanErrorText.title(ScanError.Permission(listOf("x")))
-        assertEquals("근처 기기(블루투스) 권한이 없어 보드를 찾을 수 없습니다.", text)
+        assertEquals("권한 없음", text)
     }
 
     private fun ui(vararg rows: BoardRow) = BoardsUi(scanState = ScanState.Scanning, rows = rows.toList(), nowMs = 0L)

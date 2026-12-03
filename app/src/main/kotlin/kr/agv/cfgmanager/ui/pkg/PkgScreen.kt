@@ -6,13 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -37,15 +34,19 @@ import kr.agv.cfgmanager.core.pkg.PkgState
 import kr.agv.cfgmanager.pkg.PkgSaver
 import kr.agv.cfgmanager.pkg.PkgUi
 import kr.agv.cfgmanager.ui.components.ActionSpec
+import kr.agv.cfgmanager.ui.components.ActionStyle
 import kr.agv.cfgmanager.ui.components.Button
 import kr.agv.cfgmanager.ui.components.ConfirmDialog
 import kr.agv.cfgmanager.ui.components.InsetDivider
 import kr.agv.cfgmanager.ui.components.InsetGroup
+import kr.agv.cfgmanager.ui.components.InsetRow
 import kr.agv.cfgmanager.ui.components.OutlinedButton
+import kr.agv.cfgmanager.ui.components.PrimaryActionButton
+import kr.agv.cfgmanager.ui.components.PrimaryActionRow
 import kr.agv.cfgmanager.ui.components.StatePanel
+import kr.agv.cfgmanager.ui.components.WarningLine
 import kr.agv.cfgmanager.ui.theme.AgvSizes
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
-import kr.agv.cfgmanager.ui.theme.AgvTheme
 import java.util.Locale
 
 private const val SAVE_FAILED = "저장 실패"
@@ -95,33 +96,27 @@ fun PkgScreen(container: AppContainer) {
         }
     }
 
+    // 가로 여백은 각 분기가 맡는다. StatePanel 은 자체 16dp 라서 여기서 또 주면 32dp 가 된다.
+    val body = Modifier.padding(horizontal = AgvSpacing.L)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = AgvSpacing.L),
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
     ) {
         when (val state = ui) {
             PkgUi.NotConnected -> StatePanel("연결 안 됨", primary = ActionSpec("다시 읽기", controller::refresh))
-            PkgUi.Loading -> Column(
-                modifier = Modifier.fillMaxWidth().padding(AgvSpacing.Xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(AgvSpacing.S),
-            ) {
-                CircularProgressIndicator()
-                Text("읽는 중", style = MaterialTheme.typography.bodyMedium)
-            }
+            PkgUi.Loading -> StatePanel("읽는 중", loading = true)
             PkgUi.Unsupported -> StatePanel(
-                title = "읽기 실패 또는 브리지 0.9.1 미만",
+                title = "읽기 실패 · 브리지 0.9.1 미만",
                 primary = ActionSpec("다시 읽기", controller::refresh),
             )
-            PkgUi.NoPartition -> StatePanel("패키지 파티션 없음", primary = ActionSpec("다시 읽기", controller::refresh))
-            PkgUi.Empty -> StatePanel("패키지 없음", primary = ActionSpec("다시 읽기", controller::refresh))
-            is PkgUi.Slots -> SlotList(state, onDownload = { pending = it })
-            is PkgUi.Downloading -> DownloadPanel(state, onCancel = controller::cancel)
+            PkgUi.NoPartition -> StatePanel("원본 파티션 없음", primary = ActionSpec("다시 읽기", controller::refresh))
+            PkgUi.Empty -> StatePanel("원본 없음", primary = ActionSpec("다시 읽기", controller::refresh))
+            is PkgUi.Slots -> SlotList(state, body, onDownload = { pending = it })
+            is PkgUi.Downloading -> DownloadPanel(state, body, onCancel = controller::cancel)
             is PkgUi.ReadyToSave -> Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = AgvSpacing.L),
+                modifier = body.fillMaxWidth().padding(vertical = AgvSpacing.L),
                 verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
             ) {
                 Text("받기 완료", style = MaterialTheme.typography.titleMedium)
@@ -133,11 +128,10 @@ fun PkgScreen(container: AppContainer) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (saveError) {
-                    Text(SAVE_FAILED, style = MaterialTheme.typography.bodyMedium, color = AgvTheme.status.alarm)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
-                    Button(
+                if (saveError) WarningLine(SAVE_FAILED, alarm = true)
+                PrimaryActionRow {
+                    PrimaryActionButton(
+                        text = if (saving) "저장 중" else "저장",
                         onClick = {
                             try {
                                 picker.launch(null)
@@ -147,16 +141,26 @@ fun PkgScreen(container: AppContainer) {
                             }
                         },
                         enabled = !saving,
-                        modifier = Modifier.weight(1f).heightIn(min = AgvSizes.PrimaryAction),
-                    ) { Text(if (saving) "저장 중" else "저장") }
-                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryActionButton(
+                        text = "목록",
                         onClick = controller::refresh,
                         enabled = !saving,
-                        modifier = Modifier.weight(1f).heightIn(min = AgvSizes.PrimaryAction),
-                    ) { Text("목록") }
+                        style = ActionStyle.Tinted,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-            is PkgUi.Saved -> StatePanel("저장됨", body = state.folder, primary = ActionSpec("목록", controller::refresh))
+            // 받기 완료와 같은 왼쪽 정렬 · 72dp 버튼 (같은 흐름에서 모양이 튀지 않게)
+            is PkgUi.Saved -> Column(
+                modifier = body.fillMaxWidth().padding(vertical = AgvSpacing.L),
+                verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
+            ) {
+                Text("저장됨", style = MaterialTheme.typography.titleMedium)
+                Text(state.folder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PrimaryActionButton(text = "목록", onClick = controller::refresh, style = ActionStyle.Tinted)
+            }
             is PkgUi.Error -> StatePanel(
                 title = state.text,
                 isError = true,
@@ -182,10 +186,10 @@ fun PkgScreen(container: AppContainer) {
 }
 
 @Composable
-private fun SlotList(state: PkgUi.Slots, onDownload: (PkgSlot) -> Unit) {
+private fun SlotList(state: PkgUi.Slots, modifier: Modifier, onDownload: (PkgSlot) -> Unit) {
     // 추천 슬롯을 맨 위에 둔다
     val ordered = state.slots.sortedBy { if (it.index == state.preferred) 0 else 1 }
-    InsetGroup {
+    InsetGroup(modifier = modifier) {
         ordered.forEachIndexed { position, slot ->
             if (position > 0) InsetDivider()
             SlotRow(slot, preferred = slot.index == state.preferred, onDownload = { onDownload(slot) })
@@ -196,17 +200,19 @@ private fun SlotList(state: PkgUi.Slots, onDownload: (PkgSlot) -> Unit) {
 /** 한 줄: 상태 · 버전 · 크기 · 받기. */
 @Composable
 private fun SlotRow(slot: PkgSlot, preferred: Boolean, onDownload: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = AgvSizes.ListRowMin)
-            .padding(horizontal = AgvSpacing.L),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AgvSpacing.M),
-    ) {
+    InsetRow {
         Text(stateLabel(slot.state), style = MaterialTheme.typography.titleMedium)
-        Text(slot.ver, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(formatSize(slot.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            slot.ver,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).padding(horizontal = AgvSpacing.M),
+        )
+        Text(
+            formatSize(slot.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = AgvSpacing.M),
+        )
         val buttonModifier = Modifier.heightIn(min = AgvSizes.TouchMin)
         if (preferred) {
             Button(onClick = onDownload, modifier = buttonModifier) { Text("받기") }
@@ -217,10 +223,10 @@ private fun SlotRow(slot: PkgSlot, preferred: Boolean, onDownload: () -> Unit) {
 }
 
 @Composable
-private fun DownloadPanel(state: PkgUi.Downloading, onCancel: () -> Unit) {
+private fun DownloadPanel(state: PkgUi.Downloading, modifier: Modifier, onCancel: () -> Unit) {
     val percent = if (state.total > 0) (state.done * 100 / state.total).toInt() else 0
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = AgvSpacing.L),
+        modifier = modifier.fillMaxWidth().padding(vertical = AgvSpacing.L),
         verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
     ) {
         Text("받는 중 ${state.slot.ver}", style = MaterialTheme.typography.titleMedium)
@@ -233,9 +239,7 @@ private fun DownloadPanel(state: PkgUi.Downloading, onCancel: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = AgvSizes.PrimaryAction)) {
-            Text("취소")
-        }
+        PrimaryActionButton(text = "취소", onClick = onCancel, style = ActionStyle.Tinted)
     }
 }
 

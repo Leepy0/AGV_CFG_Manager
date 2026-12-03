@@ -23,10 +23,10 @@ class FormHintsTest {
 
     @Test
     fun `이력에서 다른 보드가 쓴 호기는 경고만 내고 적용은 막지 않는다`() {
-        val check = ConfigForm.check(draft, ValidationContext(mapOf(7 to "2026-10-02 에 다른 보드에 설정했습니다")))
+        val check = ConfigForm.check(draft, ValidationContext(mapOf(7 to "다른 보드 설정 · 2026-10-02")))
         val warning = assertNotNull(check.messageFor(ConfigKey.AGV))
         assertTrue(!warning.isError)
-        assertTrue(warning.text.contains("07호기는 2026-10-02"))
+        assertTrue(warning.text.contains("07호기 · 다른 보드 설정 · 2026-10-02"))
         assertNotNull(check.config)
     }
 

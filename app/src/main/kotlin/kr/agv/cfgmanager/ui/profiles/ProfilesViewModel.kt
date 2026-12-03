@@ -58,15 +58,15 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun stageImportFailed() {
-        messageFlow.value = "가져올 파일을 읽지 못했습니다. 다시 고르세요."
+        messageFlow.value = "파일 읽기 실패"
     }
 
     fun reportCameraDenied() {
-        messageFlow.value = "카메라 권한이 있어야 QR 을 읽을 수 있습니다. 허용하거나 파일로 가져오세요."
+        messageFlow.value = "카메라 권한 필요"
     }
 
     fun reportWriteFailure() {
-        messageFlow.value = "파일에 쓰지 못했습니다. 저장 공간과 저장 위치를 확인하세요."
+        messageFlow.value = "파일 쓰기 실패"
     }
 
     /** 가져오기 파일을 읽는다. 같은 이름이 있으면 확인 대기로 두고, 없으면 바로 가져온다. */
@@ -74,7 +74,7 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
         val imported = try {
             ProfileExport.import(text)
         } catch (failure: IllegalArgumentException) {
-            messageFlow.value = "프로필 내보내기 파일(.agvcfg.json)이 아니거나 내용이 깨졌습니다."
+            messageFlow.value = "프로필 파일 아님 · 내용 손상"
             return
         }
         val existing = profiles.document.value?.profiles.orEmpty().map { it.name }.toSet()
@@ -91,6 +91,11 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
         val pending = pendingFlow.value ?: return
         pendingFlow.value = null
         viewModelScope.launch { commit(pending.imported, overwrite, onDone) }
+    }
+
+    /** 확인 대기에서 [취소]: 아무것도 가져오지 않는다. */
+    fun cancelImport() {
+        pendingFlow.value = null
     }
 
     /** 확인 대기에서 [건너뛰기]: 같은 이름은 두고 나머지만 가져온다. */
@@ -113,7 +118,7 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
             // 내보내기 파일이 비밀번호를 포함했을 때만 저장한다. 없는 항목은 목록에만 남긴다.
             networks.remember(wifi.ssid, wifi.password ?: if (wifi.open) "" else null, wifi.lastUsedAt ?: nowIso())
         }
-        messageFlow.value = if (count == 0) "가져온 프로필이 없습니다. 같은 이름은 건너뛰었습니다." else null
+        messageFlow.value = if (count == 0) "가져온 프로필 없음 · 같은 이름 건너뜀" else null
         onDone(ImportOutcome(count, needsPassword))
     }
 

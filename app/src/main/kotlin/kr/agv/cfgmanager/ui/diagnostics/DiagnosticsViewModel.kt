@@ -39,10 +39,10 @@ data class DiagnosticsUi(
 
 /** 명령 실패를 사람이 읽는 문구로. 예외 원문은 쓰지 않는다. */
 fun commandErrorText(failure: Throwable): String = when (failure) {
-    is BridgeChannelException.Timeout -> "응답이 없습니다. 보드가 멀거나 설정 모드가 닫혔을 수 있습니다."
-    is BridgeChannelException.Disconnected -> "연결이 끊겼습니다. 세팅 탭에서 다시 연결하세요."
-    is BridgeChannelException.NotConnected -> "연결된 장치가 없습니다. 세팅 탭에서 연결하세요."
-    else -> "명령을 보내지 못했습니다. 다시 시도하세요."
+    is BridgeChannelException.Timeout -> "응답 없음 · 보드 거리 · 설정 모드 확인"
+    is BridgeChannelException.Disconnected -> "연결 끊김 · 세팅에서 재연결"
+    is BridgeChannelException.NotConnected -> "장치 없음 · 세팅에서 연결"
+    else -> "전송 실패 · 재시도"
 }
 
 /** 빠른 명령 칩 (F-D3). 눌러서 바로 보낸다. */
@@ -51,13 +51,13 @@ val QUICK_COMMANDS: List<String> = listOf("stat", "cfg", "setup off", "dsp", "ds
 /** 초기화 결과 문구 (F-A5). 설정을 지웠는지와 재부팅 상태를 함께 말한다. */
 fun resetNoticeText(outcome: FactoryResetOutcome): String = when (outcome) {
     FactoryResetOutcome.Rebooting ->
-        "저장된 설정을 지우고 재부팅을 요청했습니다. 보드가 다시 시작하면 자동으로 다시 연결합니다."
+        "설정 삭제 · 재부팅 요청 · 재시작 후 자동 재연결"
     is FactoryResetOutcome.RebootRefused ->
-        "설정은 지웠지만 메인보드 굽기 중이라 재부팅이 거부됐습니다. 굽기가 끝난 뒤 콘솔에서 reboot 를 보내세요."
+        "설정 삭제 · 재부팅 거부 (메인보드 굽기 중) · 굽기 후 콘솔에서 reboot"
     is FactoryResetOutcome.RebootUnknown ->
-        "설정은 지웠지만 재부팅 응답을 확인하지 못했습니다 (${outcome.reason}). 세팅 탭에서 다시 찾아 보세요."
+        "설정 삭제 · 재부팅 응답 없음 (${outcome.reason}) · 세팅에서 재검색"
     is FactoryResetOutcome.EraseFailed ->
-        "설정을 지우지 못했습니다 (${outcome.reason}). 보드 설정은 그대로입니다."
+        "삭제 실패 (${outcome.reason}) · 보드 설정 그대로"
 }
 
 class DiagnosticsViewModel(
@@ -86,6 +86,11 @@ class DiagnosticsViewModel(
         _ui.update { it.copy(autoRefresh = enabled) }
     }
 
+    /** 알림 팝업을 닫는다. */
+    fun clearMessages() {
+        _ui.update { it.copy(error = null, resetNotice = null) }
+    }
+
     fun setInput(text: String) {
         _ui.update { it.copy(input = text, inputError = validate(text)) }
     }
@@ -96,7 +101,7 @@ class DiagnosticsViewModel(
         refreshJob = viewModelScope.launch {
             _ui.update { it.copy(busy = true, error = null) }
             session.refreshStatus(auto = auto).onFailure { failure ->
-                _ui.update { it.copy(error = commandErrorText(failure)) }
+                if (!auto) _ui.update { it.copy(error = commandErrorText(failure)) }
             }
             _ui.update { it.copy(busy = false) }
         }
@@ -165,7 +170,7 @@ class DiagnosticsViewModel(
     fun factoryReset(target: ResetTarget) {
         if (_ui.value.resetBusy) return
         if (container.apply.state.value is ApplyUi.Running) {
-            _ui.update { it.copy(resetNotice = "적용 중에는 초기화할 수 없습니다. 끝난 뒤 다시 시도하세요.") }
+            _ui.update { it.copy(resetNotice = "적용 중 · 초기화 불가") }
             return
         }
         viewModelScope.launch {
@@ -173,7 +178,7 @@ class DiagnosticsViewModel(
             val run: ResetRun = container.factoryReset.run(target)
             val notice = buildString {
                 append(resetNoticeText(run.outcome))
-                if (run.historyFailed) append(" (이력 파일에 쓰지 못했습니다)")
+                if (run.historyFailed) append(" · 이력 기록 실패")
             }
             _ui.update { it.copy(resetBusy = false, resetNotice = notice) }
         }
@@ -182,7 +187,7 @@ class DiagnosticsViewModel(
     private fun validate(text: String): String? {
         val trimmed = text.trim()
         return if (trimmed.utf8Length() > BridgeCommands.BLE_LINE_MAX_BYTES) {
-            "명령이 너무 깁니다 (한 줄 ${BridgeCommands.BLE_LINE_MAX_BYTES}바이트까지)"
+            "명령 너무 김 (최대 ${BridgeCommands.BLE_LINE_MAX_BYTES}바이트)"
         } else {
             null
         }
