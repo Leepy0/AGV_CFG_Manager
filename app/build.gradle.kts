@@ -10,7 +10,7 @@ plugins {
 //   ./gradlew :app:assembleDebug -Pchannel=dev -PversionName=1.0.0 -PversionCode=10000
 val appChannel: String = providers.gradleProperty("channel").orElse("local").get()
 val appVersionName: String = providers.gradleProperty("versionName").orElse("1.2.4").get()
-val appVersionCode: Int = providers.gradleProperty("versionCode").orElse("1.2.4").get().toInt()
+val appVersionCode: Int = providers.gradleProperty("versionCode").orElse("10204").get().toInt()
 // 커밋 식별자 (정보 화면). CI 는 -PsourceRevision=<짧은 sha> 를 넘긴다. 로컬 빌드는 "local".
 val appRevision: String = providers.gradleProperty("sourceRevision").orElse("local").get()
 
