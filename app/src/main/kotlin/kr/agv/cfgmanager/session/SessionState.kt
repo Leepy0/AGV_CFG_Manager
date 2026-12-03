@@ -27,7 +27,7 @@ data class ChipUi(val label: String, val tone: ChipTone, val detail: String?)
 object ConnectionChipMapper {
     fun map(state: SessionState, nowMs: Long, gatewayUp: Boolean = false): ChipUi = when (state.link) {
         LinkStatus.Connected -> ChipUi(
-            label = "연결됨 · ${state.name ?: "이름 미확인"} · fw ${state.fw ?: "?"} · cfg ${cfgLabel(state.snapshot?.cfgState)}",
+            label = "연결됨 · ${state.name ?: "이름 미확인"}\nfw ${state.fw ?: "?"} · cfg ${cfgLabel(state.snapshot?.cfgState)}",
             tone = ChipTone.Ok,
             detail = connectedDetail(state, nowMs, gatewayUp),
         )

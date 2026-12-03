@@ -104,7 +104,7 @@ fun LibraryRoute(container: AppContainer, onOpenWork: () -> Unit) {
                         modifier = Modifier.padding(top = AgvSpacing.S),
                         horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S),
                     ) {
-                        OutlinedButton(
+                        if (entry.hasPassword) OutlinedButton(
                             onClick = { vm.toggleReveal(entry.ssid) },
                             modifier = Modifier.weight(1f).heightIn(min = AgvSizes.TouchMin),
                         ) { Text(if (revealed.containsKey(entry.ssid)) "숨기기" else "비밀번호 보기") }

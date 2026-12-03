@@ -89,7 +89,7 @@ class ScreenshotTourTest {
         step("08-history") { tab("이력") }
         step("09-history-detail") {
             compose.onAllNodesWithText("192.168.10.101", substring = true)[0].performClick()
-            compose.waitForIdle()
+            waitForText("이 값으로 폼 채우기", 5_000)
         }
         runCatching { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() } }
         compose.waitForIdle()
