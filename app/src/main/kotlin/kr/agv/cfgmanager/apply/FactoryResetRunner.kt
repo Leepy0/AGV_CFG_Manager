@@ -43,9 +43,9 @@ class FactoryResetRunner(
         val outcome = try {
             exclusive { channel -> FactoryResetWorkflow.run(channel) }
         } catch (notConnected: BridgeChannelException.NotConnected) {
-            return ResetRun(FactoryResetOutcome.EraseFailed("연결된 장치가 없습니다"), historyFailed = false)
+            return ResetRun(FactoryResetOutcome.EraseFailed("연결된 장치 없음"), historyFailed = false)
         } catch (lost: BridgeChannelException) {
-            FactoryResetOutcome.EraseFailed("연결이 끊겼습니다")
+            FactoryResetOutcome.EraseFailed("연결 끊김")
         }
         val historyOk = withContext(NonCancellable + Dispatchers.IO) {
             try {

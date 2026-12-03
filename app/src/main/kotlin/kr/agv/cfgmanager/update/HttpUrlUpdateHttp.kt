@@ -16,7 +16,7 @@ import java.net.URL
 object HttpUrlUpdateHttp : UpdateHttp {
 
     override fun get(url: String, followRedirects: Boolean, timeoutMs: Int): HttpReply {
-        if (!url.startsWith(UpdateSpec.REPO_URL)) throw IOException("허용되지 않은 업데이트 주소")
+        if (!url.startsWith(UpdateSpec.REPO_URL)) throw IOException("허용 안 된 업데이트 주소")
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"

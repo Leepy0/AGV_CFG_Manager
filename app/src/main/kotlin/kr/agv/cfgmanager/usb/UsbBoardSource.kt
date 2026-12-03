@@ -40,7 +40,7 @@ class UsbBoardSource(
         password: String,
         onStage: (ConnectStage) -> Unit,
     ): IBridgeChannel {
-        val manager = usb ?: throw IllegalStateException("이 휴대폰은 USB 호스트 기능을 쓸 수 없습니다")
+        val manager = usb ?: throw IllegalStateException("USB 호스트 미지원 휴대폰")
         return UsbSerialBridgeChannel(context, manager, prober, address, onStage)
     }
 

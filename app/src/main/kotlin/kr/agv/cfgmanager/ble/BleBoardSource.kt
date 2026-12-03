@@ -28,7 +28,7 @@ class BleBoardSource(
         password: String,
         onStage: (ConnectStage) -> Unit,
     ): IBridgeChannel {
-        val bt = adapter ?: throw IllegalStateException("이 휴대폰은 블루투스를 사용할 수 없습니다")
+        val bt = adapter ?: throw IllegalStateException("블루투스 미지원 휴대폰")
         return BleBridgeChannel(context, bt, scanner, address, password, name, onStage, responseIdleMs().milliseconds)
     }
 }

@@ -113,7 +113,7 @@ class BridgeSession(
         password: String,
         onStage: (ConnectStage) -> Unit = {},
     ): ConnectOutcome {
-        if (workflowRunning) return ConnectOutcome.Failed(ConnectFailure.Other("작업 중이라 다른 보드에 연결할 수 없습니다"))
+        if (workflowRunning) return ConnectOutcome.Failed(ConnectFailure.Other("작업 중 · 다른 보드 연결 불가"))
         connectJob = currentCoroutineContext()[Job]
         userClosed = false
         journal("연결 시도")
@@ -143,9 +143,9 @@ class BridgeSession(
         } catch (unexpected: Exception) {
             // 채널이 예상 밖의 예외를 던져도 앱이 죽지 않게 연결을 정리하고 실패로 돌려준다.
             withContext(NonCancellable) {
-                lock.withLock { dropLinkLocked(LinkStatus.Disconnected, notice = "연결 중 문제가 생겼습니다. 다시 시도하세요.") }
+                lock.withLock { dropLinkLocked(LinkStatus.Disconnected, notice = "연결 중 오류 · 재시도") }
             }
-            ConnectOutcome.Failed(ConnectFailure.Other("블루투스 연결 중 오류가 났습니다"))
+            ConnectOutcome.Failed(ConnectFailure.Other("블루투스 연결 오류"))
         } finally {
             connectJob = null
         }
@@ -169,14 +169,14 @@ class BridgeSession(
      * [auto] 이면 사용자 활동으로 치지 않는다 (유휴 끊김 타이머를 막지 않는다).
      */
     suspend fun refreshStatus(auto: Boolean = false): Result<BridgeStatus> {
-        if (workflowRunning) return Result.failure(IllegalStateException("작업 중입니다"))
+        if (workflowRunning) return Result.failure(IllegalStateException("작업 중"))
         return lock.withLock {
             val channel = logged ?: return@withLock Result.failure(BridgeChannelException.NotConnected())
             if (!auto) touch()
             try {
                 val text = channel.exec(BridgeCommands.stat())
                 val status = ResponseParsers.parseStat(text)
-                    ?: return@withLock Result.failure(IllegalStateException("stat 응답을 해석하지 못했습니다"))
+                    ?: return@withLock Result.failure(IllegalStateException("stat 응답 해석 실패"))
                 stateFlow.update { st ->
                     st.copy(snapshot = st.snapshot?.copy(status = status, readAt = clock()))
                 }
@@ -198,11 +198,11 @@ class BridgeSession(
      */
     suspend fun sendConsole(line: String): Result<String> {
         val command = line.trim()
-        if (command.isEmpty()) return Result.failure(IllegalArgumentException("명령을 입력하세요"))
+        if (command.isEmpty()) return Result.failure(IllegalArgumentException("명령 입력 필요"))
         if (command.utf8Length() > BridgeCommands.BLE_LINE_MAX_BYTES) {
-            return Result.failure(IllegalArgumentException("명령이 너무 깁니다 (BLE 한 줄은 ${BridgeCommands.BLE_LINE_MAX_BYTES}바이트까지)"))
+            return Result.failure(IllegalArgumentException("명령 길이 초과 (BLE 한 줄 ${BridgeCommands.BLE_LINE_MAX_BYTES}바이트 이하)"))
         }
-        if (workflowRunning) return Result.failure(IllegalStateException("작업 중에는 콘솔을 쓸 수 없습니다"))
+        if (workflowRunning) return Result.failure(IllegalStateException("작업 중 · 콘솔 사용 불가"))
         val words = command.split(' ')
         if (words.first() == "reboot") {
             return when (val outcome = reboot()) {
@@ -230,7 +230,7 @@ class BridgeSession(
 
     /** 재부팅 요청(`reboot`). 응답이 `rebooting` 이면 같은 주소로 다시 붙어 장치를 읽는다 (F-C5). */
     suspend fun reboot(): RebootOutcome {
-        if (workflowRunning) return RebootOutcome.Failed(IllegalStateException("작업 중입니다"))
+        if (workflowRunning) return RebootOutcome.Failed(IllegalStateException("작업 중"))
         touch()
         return lock.withLock {
             val channel = logged ?: return@withLock RebootOutcome.Failed(BridgeChannelException.NotConnected())
@@ -244,7 +244,7 @@ class BridgeSession(
                     }
                     is ResponseParsers.RebootResult.Refused -> RebootOutcome.Refused(text)
                     ResponseParsers.RebootResult.Unknown ->
-                        RebootOutcome.Failed(IllegalStateException("재부팅 응답을 해석하지 못했습니다"))
+                        RebootOutcome.Failed(IllegalStateException("재부팅 응답 해석 실패"))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -259,7 +259,7 @@ class BridgeSession(
 
     /** 설정 모드를 닫는다(`setup off`). 보드는 곧 광고를 멈추므로 자동 재연결하지 않는다. */
     suspend fun closeSetupMode(): Result<String> {
-        if (workflowRunning) return Result.failure(IllegalStateException("작업 중입니다"))
+        if (workflowRunning) return Result.failure(IllegalStateException("작업 중"))
         userClosed = true
         reconnectJob?.cancel()
         reconnectJob = null
@@ -269,7 +269,7 @@ class BridgeSession(
             try {
                 val text = channel.exec(BridgeCommands.setup(false))
                 userClosed = true
-                dropLinkLocked(LinkStatus.Disconnected, "설정 모드를 닫았습니다. 보드는 Wi-Fi 연결 상태로 동작합니다.")
+                dropLinkLocked(LinkStatus.Disconnected, "설정 모드 닫음 · 보드는 Wi-Fi 로 동작")
                 Result.success(text)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -319,7 +319,7 @@ class BridgeSession(
         val raw = try {
             boards.channel(t.address, t.name, t.password, onStage)
         } catch (failure: Exception) {
-            return LinkResult.Failed(ConnectFailure.Other(failure.message ?: "블루투스를 사용할 수 없습니다"))
+            return LinkResult.Failed(ConnectFailure.Other(failure.message ?: "블루투스 사용 불가"))
         }
         log.system("연결 시도: ${t.address}", clock())
         publishConsole()
@@ -343,7 +343,7 @@ class BridgeSession(
         } catch (unexpected: Exception) {
             rawJob?.cancel()
             rawJob = null
-            return LinkResult.Failed(ConnectFailure.Other("블루투스 연결을 시작하지 못했습니다"))
+            return LinkResult.Failed(ConnectFailure.Other("블루투스 연결 시작 실패"))
         }
         if (!ready) {
             rawJob?.cancel()
@@ -380,13 +380,13 @@ class BridgeSession(
         } catch (failure: BridgeChannelException) {
             dropLinkLocked(
                 LinkStatus.Disconnected,
-                notice = "장치를 읽는 중 문제가 생겼습니다. 다시 찾아 연결하세요.",
+                notice = "장치 읽기 오류 · 재검색 후 연결",
             )
             ConnectOutcome.Failed(
                 when (failure) {
-                    is BridgeChannelException.Disconnected -> ConnectFailure.Other("읽는 중 연결이 끊겼습니다")
-                    is BridgeChannelException.Timeout -> ConnectFailure.Other("장치가 응답하지 않습니다")
-                    is BridgeChannelException.NotConnected -> ConnectFailure.Other("장치에 연결돼 있지 않습니다")
+                    is BridgeChannelException.Disconnected -> ConnectFailure.Other("읽는 중 연결 끊김")
+                    is BridgeChannelException.Timeout -> ConnectFailure.Other("장치 응답 없음")
+                    is BridgeChannelException.NotConnected -> ConnectFailure.Other("장치 미연결")
                 },
             )
         }
@@ -479,7 +479,7 @@ class BridgeSession(
                 lock.withLock {
                     dropLinkLocked(
                         LinkStatus.Disconnected,
-                        notice = "다시 연결하지 못했습니다. 세팅 탭에서 다시 찾으세요.",
+                        notice = "재연결 실패 · 세팅 탭에서 재검색",
                     )
                 }
             }
@@ -490,7 +490,7 @@ class BridgeSession(
         if (stateFlow.value.link != LinkStatus.Connected || userClosed || workflowRunning) return
         if (clock() - lastActivityMs >= IDLE_LIMIT_MS) {
             journal("5분 유휴로 끊음")
-            disconnect(notice = "5분 동안 사용하지 않아 연결을 끊었습니다. 다시 연결하려면 세팅 탭에서 찾으세요.")
+            disconnect(notice = "5분 미사용 · 연결 끊음 · 세팅 탭에서 재검색")
         }
     }
 

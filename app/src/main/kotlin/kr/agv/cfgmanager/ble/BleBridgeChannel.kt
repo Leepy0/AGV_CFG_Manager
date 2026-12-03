@@ -204,7 +204,7 @@ class BleBridgeChannel(
                     return false
                 }
                 else -> {
-                    failureValue = ConnectFailure.Other("로그인 응답을 해석하지 못했습니다")
+                    failureValue = ConnectFailure.Other("로그인 응답 해석 실패")
                     return false
                 }
             }

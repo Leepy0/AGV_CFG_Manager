@@ -350,12 +350,12 @@ class PkgControllerTest {
     }
 
     @Test
-    fun `패키지 형식 오류는 재시도 없이 캐시를 지운다`() = runTest {
+    fun `원본 형식 오류는 재시도 없이 캐시를 지운다`() = runTest {
         val junk = ByteArray(700) { it.toByte() }
         val c = controller(PkgChannel(junk, "0123456789abcdef"))
         c.download(slotsOf(c).slots.single())
         c.until { it is PkgUi.Error }
-        assertEquals(PkgUi.Error("패키지 형식 오류", canRetry = false), c.ui.value)
+        assertEquals(PkgUi.Error("원본 형식 오류", canRetry = false), c.ui.value)
         assertEquals(emptyList(), pkgDir.list().orEmpty().toList())
     }
 
@@ -370,7 +370,7 @@ class PkgControllerTest {
         channel.readError = "range"
         channel.hold.complete(Unit)
         c.until { it is PkgUi.Error }
-        assertEquals(PkgUi.Error("패키지 변경됨", canRetry = true), c.ui.value)
+        assertEquals(PkgUi.Error("원본 변경됨", canRetry = true), c.ui.value)
         assertFalse(File(pkgDir, "$id.part").exists())
         channel.readError = null
         c.retry()

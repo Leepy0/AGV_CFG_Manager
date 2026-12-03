@@ -31,7 +31,7 @@ class ApplyMessagesTest {
     @Test
     fun `재부팅 거부는 저장됐다는 말과 재부팅 버튼을 준다`() {
         val view = ApplyMessages.view(failed(ApplyStep.Reboot, ApplyFailure.RebootRefused("busy: mainboard programming")))
-        assertTrue(view.cause.contains("저장은 끝났습니다"))
+        assertTrue(view.cause.contains("저장 완료"))
         assertEquals(ResultAction.Reboot, view.actions.first())
     }
 
@@ -40,7 +40,7 @@ class ApplyMessagesTest {
         val text = ApplyMessages.wifiCause(201)
         assertTrue(text.contains("201"))
         assertTrue(text.contains("NO_AP_FOUND"))
-        assertTrue(ApplyMessages.wifiCause(null).contains("알 수 없습니다"))
+        assertTrue(ApplyMessages.wifiCause(null).contains("불명"))
     }
 
     @Test

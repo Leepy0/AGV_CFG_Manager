@@ -32,9 +32,9 @@ object ConnectionChipMapper {
             detail = connectedDetail(state, nowMs, gatewayUp),
         )
         LinkStatus.Connecting -> ChipUi("연결 중", ChipTone.Neutral, null)
-        LinkStatus.Rebooting -> ChipUi("재부팅 대기", ChipTone.Neutral, "보드가 다시 켜질 때까지 기다립니다")
+        LinkStatus.Rebooting -> ChipUi("재부팅 대기", ChipTone.Neutral, "보드 재시작 대기")
         LinkStatus.Reconnecting -> ChipUi(
-            label = "끊김 — 다시 연결 중 (${state.reconnectLeftSec ?: 0}초)",
+            label = "끊김 · 재연결 중 (${state.reconnectLeftSec ?: 0}초)",
             tone = ChipTone.Warn,
             detail = null,
         )

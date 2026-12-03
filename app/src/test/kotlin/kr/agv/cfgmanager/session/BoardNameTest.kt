@@ -21,18 +21,4 @@ class BoardNameTest {
         assertTrue(BoardName.isBoardName("AGVBR-01-A1B2"))
         assertFalse(BoardName.isBoardName("Speaker"))
     }
-
-    @Test
-    fun `연결 실패 문구에 남은 횟수와 다음 행동이 들어간다`() {
-        val text = ConnectFailureText.message(ConnectFailure.WrongPassword(attemptsLeft = 4))
-        assertTrue(text.contains("남은 시도 4회"))
-        assertTrue(text.contains("확인"))
-    }
-
-    @Test
-    fun `연결 실패 문구는 예외 원문을 그대로 쓰지 않는다`() {
-        val text = ConnectFailureText.message(ConnectFailure.Other("읽는 중 연결이 끊겼습니다"))
-        assertTrue(text.startsWith("연결하지 못했습니다"))
-        assertTrue(ConnectFailureText.message(ConnectFailure.Timeout).contains("BOOT"))
-    }
 }

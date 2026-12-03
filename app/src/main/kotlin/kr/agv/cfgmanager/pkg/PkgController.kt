@@ -185,12 +185,12 @@ class PkgController(
             is PkgDownloadOutcome.Done -> extract(slot, result.file)
             PkgDownloadOutcome.Disconnected -> fail("연결 끊김", true, slot.id)
             PkgDownloadOutcome.Busy -> fail("메인보드 작업 중", true, slot.id)
-            PkgDownloadOutcome.SlotChanged -> fail("패키지 변경됨", true, null)
+            PkgDownloadOutcome.SlotChanged -> fail("원본 변경됨", true, null)
             PkgDownloadOutcome.Corrupt -> fail("내용 불일치", true, slot.id)
             PkgDownloadOutcome.DiskFailed -> fail("저장 공간 부족 또는 쓰기 실패", true, slot.id)
             is PkgDownloadOutcome.Failed -> if (result.reason == "range") {
                 withContext(io) { part.delete() }
-                fail("패키지 변경됨", true, null)
+                fail("원본 변경됨", true, null)
             } else {
                 fail("읽기 실패", true, slot.id)
             }
@@ -208,7 +208,7 @@ class PkgController(
             uiFlow.value = PkgUi.ReadyToSave(files, folderName(slot))
         } catch (_: PkgFormatException) {
             withContext(io) { cleanQuietly(slot.id) }
-            fail("패키지 형식 오류", retryable = false, id = null)
+            fail("원본 형식 오류", retryable = false, id = null)
         } catch (_: IOException) {
             fail("저장 공간 부족 또는 쓰기 실패", retryable = true, id = slot.id)
         }

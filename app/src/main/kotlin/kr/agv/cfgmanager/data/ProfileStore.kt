@@ -86,7 +86,7 @@ class ProfileStore(
         } catch (broken: IllegalArgumentException) {
             val moved = File(file.parentFile, "profiles.corrupt-${System.currentTimeMillis()}.json")
             file.renameTo(moved)
-            noticeFlow.value = "프로필 파일을 읽지 못해 기본 프로필로 시작했습니다. 이전 파일은 ${moved.name} 로 보관했습니다."
+            noticeFlow.value = "프로필 파일 읽기 실패 · 기본 프로필로 시작 · 이전 파일 보관: ${moved.name}"
             createDefault().also { writeAtomic(file, ProfileCodec.encodeDocument(it)) }
         }
     }

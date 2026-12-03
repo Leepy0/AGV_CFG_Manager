@@ -21,7 +21,7 @@ import kr.agv.cfgmanager.session.BoardRow
 import kotlin.time.Duration
 
 /** 블루투스가 꺼져 있거나 스캐너를 얻지 못했다. */
-class ScanUnavailableException : Exception("블루투스 스캐너를 사용할 수 없습니다")
+class ScanUnavailableException : Exception("블루투스 스캐너 사용 불가")
 
 /**
  * BLE 스캐너 (docs/DEVELOPMENT_PLAN.md 8.2).

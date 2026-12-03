@@ -34,7 +34,7 @@ class GattQueue {
         val deferred = CompletableDeferred<GattEvent>()
         waiter.set(deferred)
         try {
-            if (!start()) throw GattException("GATT 연산을 시작하지 못했습니다")
+            if (!start()) throw GattException("GATT 연산 시작 실패")
             withTimeout(timeout) { deferred.await() }
         } catch (timeoutError: TimeoutCancellationException) {
             throw GattException("GATT 응답 시간 초과")

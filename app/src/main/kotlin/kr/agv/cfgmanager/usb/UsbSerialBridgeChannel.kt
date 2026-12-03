@@ -133,7 +133,7 @@ class UsbSerialBridgeChannel(
             stateFlow.value = ChannelState.Connected(address, DEFAULT_NAME, fw = "?")
             true
         } catch (failure: BridgeChannelException) {
-            failureValue = ConnectFailure.Other("USB 콘솔이 응답하지 않습니다")
+            failureValue = ConnectFailure.Other("USB 콘솔 응답 없음")
             false
         }
     }
@@ -144,11 +144,11 @@ class UsbSerialBridgeChannel(
         onStage(ConnectStage.Connect)
         val device = usb.deviceList.values.firstOrNull { it.deviceName == address.removePrefix(USB_ADDRESS_PREFIX) }
             ?: run {
-                failureValue = ConnectFailure.Other("USB 장치가 연결돼 있지 않습니다")
+                failureValue = ConnectFailure.Other("USB 장치 미연결")
                 return false
             }
         if (!requestUsbPermission(context, usb, device)) {
-            failureValue = ConnectFailure.Other("USB 연결을 허용해야 합니다")
+            failureValue = ConnectFailure.Other("USB 연결 허용 필요")
             return false
         }
         val driver = prober.probeDevice(device) ?: run {
@@ -156,7 +156,7 @@ class UsbSerialBridgeChannel(
             return false
         }
         val connection = usb.openDevice(device) ?: run {
-            failureValue = ConnectFailure.Other("USB 장치를 열지 못했습니다")
+            failureValue = ConnectFailure.Other("USB 장치 열기 실패")
             return false
         }
         val opened = driver.ports.first()
@@ -169,7 +169,7 @@ class UsbSerialBridgeChannel(
             }
         } catch (io: IOException) {
             runCatching { opened.close() }
-            failureValue = ConnectFailure.Other("USB 포트를 열지 못했습니다")
+            failureValue = ConnectFailure.Other("USB 포트 열기 실패")
             return false
         }
         val queue = Channel<ByteArray>(Channel.UNLIMITED)

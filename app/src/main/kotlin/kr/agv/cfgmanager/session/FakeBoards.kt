@@ -61,7 +61,7 @@ class FakeBoardSource(private val entries: List<FakeBoardEntry>, private val clo
         onStage: (ConnectStage) -> Unit,
     ): IBridgeChannel {
         val entry = entries.firstOrNull { it.address.equals(address, ignoreCase = true) }
-            ?: throw IllegalArgumentException("가짜 보드 목록에 없는 주소입니다")
+            ?: throw IllegalArgumentException("목록에 없는 주소")
         return FakeLinkChannel(FakeBridgeChannel(entry.device, loginPassword = password), entry.device, password, onStage)
     }
 

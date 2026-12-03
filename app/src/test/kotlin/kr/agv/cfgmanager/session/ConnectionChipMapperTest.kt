@@ -62,7 +62,7 @@ class ConnectionChipMapperTest {
             SessionState(link = LinkStatus.Reconnecting, reconnectLeftSec = 23),
             nowMs = 0,
         )
-        assertEquals("끊김 — 다시 연결 중 (23초)", chip.label)
+        assertEquals("끊김 · 재연결 중 (23초)", chip.label)
         assertEquals(ChipTone.Warn, chip.tone)
     }
 

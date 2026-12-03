@@ -154,7 +154,7 @@ class ApplyRunner(
         }
         try {
             if (before == null || session.state.value.link != LinkStatus.Connected) {
-                finished = notReady("장치에 연결되지 않았습니다. 세팅 탭에서 연결하세요.")
+                finished = notReady("장치 미연결 · 세팅 탭에서 연결")
             } else if (session.busy) {
                 // 기다렸다가 사람이 떠난 뒤 저장 · 재부팅을 보내면 안 된다
                 finished = notReady("원본 받는 중")
@@ -168,9 +168,9 @@ class ApplyRunner(
             withContext(NonCancellable) { conclude(finished ?: cancelledResult(), target, saveOnly, before, meta, oldPassword) }
             throw cancelled
         } catch (lost: BridgeChannelException) {
-            finished = notReady("장치와 연결돼 있지 않습니다. 세팅 탭에서 다시 연결하세요.")
+            finished = notReady("연결 끊김 · 세팅 탭에서 재연결")
         }
-        conclude(finished ?: notReady("적용 결과를 받지 못했습니다."), target, saveOnly, before, meta, oldPassword)
+        conclude(finished ?: notReady("적용 결과 없음"), target, saveOnly, before, meta, oldPassword)
     }
 
     /** 결과를 반영하고 이력을 남긴 뒤 완료 상태로 바꾼다. 세션 스냅샷은 워크플로가 읽은 값으로 맞춘다. */
