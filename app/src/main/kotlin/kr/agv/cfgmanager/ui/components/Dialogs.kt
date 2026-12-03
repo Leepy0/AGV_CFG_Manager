@@ -17,7 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import kr.agv.cfgmanager.ui.theme.AgvSizes
 
 /**
- * 확인 대화상자. 버튼은 동사로 쓴다. 취소가 기본이고 Esc(뒤로 가기)도 취소다 (field-app-ui-design: 위험 동작).
+ * 확인 대화상자. 제목은 명사구, 본문은 개조식(줄마다 "라벨: 값"), 버튼은 동사로 쓴다. 취소가 기본이고 Esc(뒤로 가기)도 취소다 (field-app-ui-design: 위험 동작).
  * [danger] 이면 확인 버튼을 알람 색으로 한다. 색만으로 뜻을 전하지 않도록 문구는 항상 함께 쓴다.
  * [cancelFocused] 이면 열릴 때 취소 버튼에 초점을 둔다 (되돌릴 수 없는 동작의 기본 선택은 취소).
  */
@@ -39,7 +39,15 @@ fun ConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-        text = { Text(text, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+        // 여러 줄(대상 · 영향 · 복구 같은 항목 목록)은 왼쪽 정렬, 한 줄은 가운데.
+        text = {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = if (text.contains("\n")) TextAlign.Start else TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
