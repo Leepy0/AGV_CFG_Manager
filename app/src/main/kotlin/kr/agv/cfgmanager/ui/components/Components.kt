@@ -294,7 +294,7 @@ fun ConnectionChip(chip: ChipUi, modifier: Modifier = Modifier) {
                 Text(
                     chip.label,
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 chip.detail?.let {

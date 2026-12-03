@@ -69,7 +69,7 @@ class ScreenshotTourTest {
 
         // 세팅 3단계: 적용 진행 · 결과
         step("04-apply-progress") {
-            compose.onNodeWithText("적용 (저장 후 재부팅)").performClick()
+            compose.onNodeWithText("적용 · 재부팅").performClick()
             waitForText("적용 중")
         }
         step("05-apply-result") {
@@ -83,7 +83,7 @@ class ScreenshotTourTest {
         // 진단 · 이력
         step("07-diagnostics") { tab("진단") }
         step("07b-diagnostics-bottom") {
-            compose.onNodeWithText("공장 초기화…").performScrollTo()
+            compose.onNodeWithText("공장 초기화").performScrollTo()
             compose.waitForIdle()
         }
         step("08-history") { tab("이력") }
@@ -110,7 +110,7 @@ class ScreenshotTourTest {
         sub("13-library", "SSID 라이브러리")
         sub("14-export", "내보내기")
         sub("15-session-summary", "연속 세팅 요약")
-        sub("16-app-settings", "설정")
+        sub("16-app-settings", "앱 설정")
         sub("17-about", "정보")
 
         // 다크

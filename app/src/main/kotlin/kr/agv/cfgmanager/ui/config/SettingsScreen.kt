@@ -375,7 +375,7 @@ private fun AgvNumberRow(ui: SettingsUi, vm: SettingsViewModel, editable: Boolea
     val message = ui.check?.messageFor(ConfigKey.AGV)
     Column(verticalArrangement = Arrangement.spacedBy(AgvSpacing.Xxs)) {
         // 라벨을 위로 올려 입력칸이 남는 폭을 쓴다. 좁은 폰이나 큰 글꼴에서도 −/+ 가 넘치지 않는다.
-        SectionTitle("호기 번호")
+        SectionTitle("호기 번호", modifier = Modifier.offset(x = -AgvSpacing.L))
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
