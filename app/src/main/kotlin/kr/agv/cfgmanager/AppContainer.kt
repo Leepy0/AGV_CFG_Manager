@@ -8,11 +8,6 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kr.agv.cfgmanager.apply.ApplyRunner
 import kr.agv.cfgmanager.apply.FactoryResetRunner
@@ -29,7 +24,6 @@ import kr.agv.cfgmanager.core.update.BuildInfo
 import kr.agv.cfgmanager.core.update.UpdateChecker
 import kr.agv.cfgmanager.core.update.UpdateController
 import kr.agv.cfgmanager.core.update.UpdateDownloader
-import kr.agv.cfgmanager.core.update.UpdateState
 import kr.agv.cfgmanager.data.HistoryStore
 import kr.agv.cfgmanager.data.PrefsStringStore
 import kr.agv.cfgmanager.data.SettingsStore
@@ -42,6 +36,7 @@ import kr.agv.cfgmanager.session.FakeRoster
 import kr.agv.cfgmanager.session.SwitchingBoardSource
 import kr.agv.cfgmanager.update.HttpUrlUpdateHttp
 import kr.agv.cfgmanager.update.UpdateActions
+import kr.agv.cfgmanager.update.UpdateAutoPrompt
 import kr.agv.cfgmanager.usb.UsbBoardSource
 import java.io.File
 
@@ -75,13 +70,8 @@ class AppContainer(context: Context) {
     /** 정보 화면이 부르는 확인 · 받기 · 취소 (앱 수명 scope 에서 돈다). */
     val updateActions = UpdateActions(updates, appScope)
 
-    private val updateNoticeFlow = MutableSharedFlow<String>(
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-
-    /** 자동 확인이 새 버전을 찾았을 때 한 줄 알림. 화면이 스낵바로 보인다. */
-    val updateNotices: SharedFlow<String> = updateNoticeFlow.asSharedFlow()
+    /** 자동 확인 · 팝업 열림 · [나중에] 기억. */
+    val updateAuto = UpdateAutoPrompt(updates, updateActions, appScope, enabled = { settings.current.autoUpdateCheck })
 
     private val adapter: BluetoothAdapter? = appContext
         .getSystemService(BluetoothManager::class.java)
@@ -166,16 +156,6 @@ class AppContainer(context: Context) {
             profiles.load()
             networks.load()
         }
-        // 시작 3초 뒤 1회 자동 확인 (설정 autoUpdateCheck). 실패는 조용히 로그만 남긴다.
-        appScope.launch {
-            delay(AUTO_CHECK_DELAY_MS)
-            if (settings.current.autoUpdateCheck) {
-                val state = updates.check(silent = true)
-                if (state is UpdateState.Available) {
-                    updateNoticeFlow.tryEmit("업데이트 있음: ${state.release.version}")
-                }
-            }
-        }
     }
 
     /** 현재 연결 방식이 가짜인지 (화면 문구 · 권한 검사 건너뛰기). */
@@ -188,6 +168,5 @@ class AppContainer(context: Context) {
         const val RESTORE_FILE = "restore_points.json"
         const val LOG_DIR = "logs"
         const val UPDATE_DIR = "updates"
-        const val AUTO_CHECK_DELAY_MS = 3_000L
     }
 }

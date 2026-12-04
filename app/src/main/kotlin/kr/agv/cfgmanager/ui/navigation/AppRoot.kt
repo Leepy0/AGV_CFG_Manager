@@ -11,9 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -40,7 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.agv.cfgmanager.ui.update.UpdateDialog
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -135,19 +136,9 @@ fun AppRoot(container: AppContainer) {
         navController.navigate(route) { launchSingleTop = true }
     }
 
-    // 시작 때 자동 확인에서 새 버전을 찾으면 한 줄로 알린다 (F-G3). 실패는 알리지 않는다.
-    // 알림의 [업데이트] 를 누르면 정보 화면으로 가서 바로 받기를 시작한다 (설치는 받은 뒤 [설치] 로).
-    LaunchedEffect(Unit) {
-        container.updateNotices.collect { text ->
-            scope.launch {
-                val result = snackbar.showSnackbar(text, actionLabel = "업데이트", duration = SnackbarDuration.Long)
-                if (result == SnackbarResult.ActionPerformed) {
-                    push(ROUTE_ABOUT)
-                    container.updateActions.download()
-                }
-            }
-        }
-    }
+    // 앱이 앞으로 올 때마다 자동 확인 (마지막 확인 후 10분 지난 경우만). 새 버전이면 팝업 (F-G3).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.updateAuto.onResume() }
+    UpdateDialog(container)
 
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant

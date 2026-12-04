@@ -23,6 +23,15 @@ class UpdateActions(
         download = scope.launch { controller.download() }
     }
 
+    /** 실패한 받기를 다시 한다: 최신 확인 뒤 받기. 받는 중이면 아무것도 하지 않는다. */
+    fun retry() {
+        if (download?.isActive == true) return
+        download = scope.launch {
+            controller.check(silent = true)
+            controller.download()
+        }
+    }
+
     fun cancelDownload() {
         download?.cancel()
     }
