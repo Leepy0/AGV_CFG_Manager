@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kr.agv.cfgmanager.core.bridge.IBridgeChannel
+import kr.agv.cfgmanager.core.fake.FakeAgv
 import kr.agv.cfgmanager.core.fake.FakeBridgeChannel
 import kr.agv.cfgmanager.core.fake.FakeDevice
 import kr.agv.cfgmanager.core.fake.FakeDeviceOptions
@@ -12,19 +13,32 @@ import kotlin.time.Duration
 /** 가짜 보드 한 대: 스캔 주소 · 신호 · 가짜 장치. */
 data class FakeBoardEntry(val address: String, val device: FakeDevice, val rssi: Int)
 
-/** 디버그 "가짜 브리지" 모드의 보드 3대: 설정 없음(01) 2대, 설정됨(12) 1대. */
+/**
+ * 디버그 "가짜 브리지" 모드의 보드 5대: 설정 없음(01) 2대, 설정됨(12) 1대 (모두 `agv` 모르는 구버전 브리지),
+ * 메인보드 있는 07호, 메인보드 없는 08호 (둘 다 `agv` 아는 브리지).
+ */
 object FakeRoster {
-    fun create(): List<FakeBoardEntry> {
+    fun create(clock: () -> Long = System::currentTimeMillis): List<FakeBoardEntry> {
         val fresh = FakeDevice(FakeDeviceOptions(mac = "a1:b2:c3:d4:a1:b2"))
         val second = FakeDevice(FakeDeviceOptions(mac = "c3:d4:e5:f6:c3:d4"))
         val configured = FakeDevice(FakeDeviceOptions(mac = "e5:f6:a7:b8:e5:f6"))
         seedConfigured(configured, agv = 12)
+        val withMain = FakeDevice(
+            FakeDeviceOptions(mac = "b7:c8:d9:e0:b7:c8", fw = AGV_BRIDGE_FW, agvBridge = true, agv = FakeAgv(clock, agvId = 7)),
+        )
+        seedConfigured(withMain, agv = 7)
+        val noMain = FakeDevice(FakeDeviceOptions(mac = "d9:e0:f1:a2:d9:e0", fw = AGV_BRIDGE_FW, agvBridge = true))
+        seedConfigured(noMain, agv = 8)
         return listOf(
             FakeBoardEntry("00:AB:CD:00:00:01", fresh, rssi = -48),
             FakeBoardEntry("00:AB:CD:00:00:02", second, rssi = -63),
             FakeBoardEntry("00:AB:CD:00:00:03", configured, rssi = -71),
+            FakeBoardEntry("00:AB:CD:00:00:04", withMain, rssi = -55),
+            FakeBoardEntry("00:AB:CD:00:00:05", noMain, rssi = -67),
         )
     }
+
+    private const val AGV_BRIDGE_FW = "0.9.2"
 
     /** 저장 설정이 있는 보드를 만든다: 로그인 → set agv → save → 재부팅(이름이 새 호기로 바뀜). */
     private fun seedConfigured(device: FakeDevice, agv: Int) {

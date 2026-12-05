@@ -52,8 +52,13 @@ object AgvFrame {
     /** 본문 끝 한 글자가 앞 글자들의 BCC 와 같은가. */
     fun bccOk(body: String): Boolean = body.length > 1 && body.last() == bcc(body.dropLast(1))
 
-    /** 호기 2자리(10진 `00`~`99`). */
+    /** `M ID` 탐색용 호기 와일드카드 (FT-37). 호기 자리 2글자를 이 문자로 채운다. 코어 C2 와 맞출 상수는 여기 하나. */
+    const val WILDCARD_AGV: Int = -1
+    const val WILDCARD_TEXT: String = "**"
+
+    /** 호기 2자리(10진 `00`~`99`, 또는 [WILDCARD_AGV] → `**`). */
     fun agv2(agvId: Int): String {
+        if (agvId == WILDCARD_AGV) return WILDCARD_TEXT
         require(agvId in 0..99) { "호기 범위 밖: $agvId" }
         return agvId.toString().padStart(2, '0')
     }

@@ -31,7 +31,8 @@ object MgmtCodec {
         val crcAt = 9 + 2 * len
         val crc = hex(body.substring(crcAt, crcAt + 4)) ?: return null
         if (crc != AgvFrame.crc16(body.substring(0, crcAt))) return null
-        val agv = body.substring(3, 5).toIntOrNull() ?: return null
+        val agvText = body.substring(3, 5)
+        val agv = if (agvText == AgvFrame.WILDCARD_TEXT) AgvFrame.WILDCARD_AGV else agvText.toIntOrNull() ?: return null
         val payload = (0 until len).map { hex(body.substring(9 + 2 * it, 11 + 2 * it)) ?: return null }
         return MgmtFrame(body[2], agv, body.substring(5, 7), payload)
     }

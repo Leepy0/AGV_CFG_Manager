@@ -60,6 +60,10 @@ data class FakeDeviceOptions(
     val helpExtras: List<String> = emptyList(),
     /** 패키지 원본. null 이면 `dsp pkg json` 에 구버전 텍스트로 답한다(기능 없는 펌웨어). */
     val pkg: ByteArray? = null,
+    /** 브리지가 `agv` 통과 명령을 아는가 (0.9.2 이상). false 면 `unknown command 'agv'`. */
+    val agvBridge: Boolean = false,
+    /** 브리지 뒤의 가짜 메인보드. null 이면 메인보드 없음 (`agv` 에 `E timeout`). */
+    val agv: FakeAgv? = null,
 )
 
 /**
@@ -145,8 +149,9 @@ class FakeDevice(val options: FakeDeviceOptions = FakeDeviceOptions()) {
             "stat" -> FakeReply(statText())
             "setup" -> setup(line)
             "dsp" -> dsp(line)
+            "agv" -> if (options.agvBridge) agv(line.removePrefix("agv").trimStart(' ')) else unknown(cmd)
             "help" -> FakeReply(helpText())
-            else -> FakeReply("unknown command '$cmd' - type help\n")
+            else -> unknown(cmd)
         }
     }
 
@@ -248,9 +253,27 @@ class FakeDevice(val options: FakeDeviceOptions = FakeDeviceOptions()) {
         return FakeReply("P $PKG_ID $off ${data.size} ${"%08x".format(crc)} ${Base64.getEncoder().encodeToString(data)}\n")
     }
 
+    private fun unknown(cmd: String) = FakeReply("unknown command '$cmd' - type help\n")
+
+    /**
+     * `agv <본문>` (브리지 `agv_pass.c`): 형식 검사 → 메인보드 응답. 응답이 없으면 대기 시간(J 100 ms, M 400 ms) 뒤 `E timeout`.
+     * `J` 는 18자, `M` 은 15~79자 (BR-11).
+     */
+    private fun agv(body: String): FakeReply {
+        if (busy) return FakeReply("E busy\n")
+        val kind = body.firstOrNull()
+        if (kind != 'J' && kind != 'M') return FakeReply("E type\n")
+        if (!body.all { it.code in 0x20..0x7E } || (if (kind == 'J') body.length != 18 else body.length !in 15..79)) {
+            return FakeReply("E len\n")
+        }
+        val answer = options.agv?.handle(body)
+        return if (answer != null) FakeReply("R $answer\n") else FakeReply("E timeout\n", if (kind == 'J') 100 else 400)
+    }
+
     private fun helpText(): String {
         val extras = options.helpExtras.joinToString("") { " | $it" }
-        return "cfg | set <key> <value> | save | reboot | stat | setup [on|off] | dsp [ver|apply]$extras | defaults\n"
+        val agv = if (options.agvBridge) " | agv <frame>" else ""
+        return "cfg | set <key> <value> | save | reboot | stat | setup [on|off] | dsp [ver|apply]$extras$agv | defaults\n"
     }
 
     // ---- 출력 ----
