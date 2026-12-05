@@ -37,7 +37,7 @@ sealed interface ReplyRule {
             return when (parts.firstOrNull().orEmpty()) {
                 "cfg" -> if (parts.getOrNull(1) == "json") SingleLine else CFG
                 "stat" -> if (parts.getOrNull(1) == "json") SingleLine else STAT
-                "set", "save", "defaults", "reboot", "setup", "dsp", "help", "login" -> SingleLine
+                "set", "save", "defaults", "reboot", "setup", "dsp", "help", "login", "agv" -> SingleLine
                 else -> IdleOnly
             }
         }

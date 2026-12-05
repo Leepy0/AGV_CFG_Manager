@@ -67,6 +67,16 @@ object BridgeCommands {
     /** 슬롯 [slot] 의 패키지 [off] 부터 [len] 바이트 (1~512). */
     fun pkgRead(slot: Int, off: Long, len: Int): String = "dsp pkg read $slot $off $len"
 
+    /**
+     * 메인보드 `J` · `M` 프레임 통과 (BR-11). [body] = STX 다음부터 BCC 까지(STX · ETX 제외).
+     * 길이는 `M` 최소(LEN 0, 15자)~최대(LEN 0x20, 79자). 종류 문자는 `J` · `M` 만 허용(브리지도 같은 검사).
+     */
+    fun agv(body: String): String {
+        require(body.length in 15..79 && body[0] in "JM") { "agv 본문 형식 아님" }
+        require(body.all { it.code in 0x20..0x7E }) { "agv 본문에 ASCII 인쇄 문자 아닌 글자" }
+        return "agv $body"
+    }
+
     /** 응답이 base64 로 긴 줄이 되는 명령인지. */
     fun isBulkRead(line: String): Boolean = line.startsWith("dsp pkg read ")
 }
