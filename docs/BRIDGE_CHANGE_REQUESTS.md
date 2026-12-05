@@ -4,7 +4,7 @@ AGV Field Tool(Android, BLE) 가 더 단순하고 견고하게 동작하기 위�
 
 - 앱은 **모든 항목이 미반영이어도 동작**합니다(텍스트 파싱). 반영되면 앱이 출력 형식을 보고 새 경로를 씁니다. 예외는 BR-10 으로, 미반영 브리지에서는 메인보드 원본 받기만 쓸 수 없습니다.
 - 각 항목은 브리지 저장소의 이슈로 그대로 옮길 수 있게 썼습니다. 제안 구현은 참고용이며 브리지 쪽 관례(`cmd.c` 공용 명령, 호스트 시험 `tests/bridge_util`)를 따릅니다.
-- 요청 우선순위: 높음(BR-1 · BR-8 · BR-10) → 중간(BR-3 · BR-4 · BR-9) → 낮음(BR-5 · BR-6 · BR-7).
+- 요청 우선순위: 높음(BR-1 · BR-8 · BR-10 · BR-11 · BR-12) → 중간(BR-3 · BR-4 · BR-9 · BR-13 · BR-14) → 낮음(BR-5 · BR-6 · BR-7).
 
 ## BR-1. `cfg json` · `stat json` — 기계용 JSON 출력 (높음)
 
@@ -140,6 +140,41 @@ login <password>
 둘 다 로컬에서만 받습니다. 메인보드 굽는 중이나 스테이징 중에는 거부합니다.
 
 와이어 형식(줄 규격, CRC, 오류 코드)은 [superpowers/plans/2026-11-06-bridge-package-download.md](superpowers/plans/2026-11-06-bridge-package-download.md) 를 봅니다.
+
+## BR-11. `agv` 메인보드 프레임 통과 (높음)
+
+**상태.** 요청. 규격 = [superpowers/plans/2026-12-05-field-tool-control-io-param.md](superpowers/plans/2026-12-05-field-tool-control-io-param.md) 4.2절.
+
+**명령.**
+
+- `agv <본문>` : 본문 = STX 다음부터 BCC 까지 (STX · ETX 제외), 18\~79자
+- 응답 `R <본문>`, 오류 `E timeout`(J 100 ms · M 400 ms) · `E busy` · `E type` · `E len` · `E txfull` · `E local_only`
+
+**규칙.**
+
+- BLE · USB 전용, UDP 경로 `E local_only`
+- 허용 종류 `J` · `M` 만 (ACS 종류 `E W A N C` 주입 차단)
+- 응답 짝 = 같은 종류 글자 + 같은 MsgID
+- 상향 `J` · `M` 프레임 서버 전달 제외
+- 메인보드 굽기 · 스테이징 · 원시 모드 중 `E busy`
+- 호기 검사 없음 (DSP 가 검사)
+
+## BR-12. 서버발 주행 프레임 차단 (높음)
+
+- `BR_T_MAIN_DOWN` 의 `J` 폐기 + 카운터
+- `M` 범위는 결정 FT-22 따름
+
+## BR-13. 조종 지연 단축 (중간)
+
+- `agv J` 처리 지연 측정 (BLE 수신 \~ UART 송신)
+- 필요 시 조종 중 BLE 연결 간격 요청
+
+## BR-14. 기능 표시 (중간)
+
+- 버전 0.10.0
+- `help` · `stat json` 에 `agv` 지원 표시 + 통과 통계 (송신 · 응답 · 시간 초과)
+
+미반영 브리지에서 앱 동작: 새 메뉴 비활성, 기존 기능 그대로 (예외 없음).
 
 ## 앱이 요청 없이 감수하는 것 (참고)
 
