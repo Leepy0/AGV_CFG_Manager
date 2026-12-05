@@ -117,7 +117,7 @@ JoyReply ◀─ "R <본문>" + ">" ◀──────── 응답 짝 대기
 ### 4.2 브리지 명령 (BR-11)
 
 ```
-agv <본문>           본문 = 프레임의 STX 다음부터 BCC 까지 (STX · ETX 제외), 18..79자
+agv <본문>           본문 = 프레임의 STX 다음부터 BCC 까지 (STX · ETX 제외), J 18자 · M 15..79자
 R <본문>             DSP 응답 프레임 (STX · ETX 제외)
 E timeout            응답 없음 (J 100 ms, M 400 ms)
 E busy               메인보드 굽기 · 스테이징 · 원시 모드
@@ -679,7 +679,7 @@ STX 'M' PAN MSG AGV(2) CMD(2) LEN(2) PAYLOAD(LEN×2) CRC16(4) ' ' BCC ETX
 - 순수 검사 함수는 `bridge_util.h` 에 (호스트 시험 대상)
 
 **작업:**
-- [ ] 실패 시험 먼저: 종류 `E` → `E type`, 길이 17 · 80 → `E len`, UDP → `E local_only`
+- [ ] 실패 시험 먼저: 종류 `E` → `E type`, J 17 · M 14 · 80 → `E len`, UDP → `E local_only`
 - [ ] 응답 짝: 종류 + MsgID 일치만 수락, 늦은 응답 폐기
 - [ ] `help` 출력에 `agv` 추가 (앱 기능 감지용)
 

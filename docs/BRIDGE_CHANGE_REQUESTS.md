@@ -147,7 +147,7 @@ login <password>
 
 **명령.**
 
-- `agv <본문>` : 본문 = STX 다음부터 BCC 까지 (STX · ETX 제외), 18\~79자
+- `agv <본문>` : 본문 = STX 다음부터 BCC 까지 (STX · ETX 제외), J 18자 · M 15\~79자
 - 응답 `R <본문>`, 오류 `E timeout`(J 100 ms · M 400 ms) · `E busy` · `E type` · `E len` · `E txfull` · `E local_only`
 
 **규칙.**
