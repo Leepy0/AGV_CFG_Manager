@@ -214,6 +214,8 @@ STX 'M' PAN MSG AGV(2) CMD(2) LEN(2) PAYLOAD(LEN×2) CRC16(4) ' ' BCC ETX
 - 거부 응답: `CMD` = `NG`, 페이로드 = 요청 CMD 2바이트(ASCII 코드) + 사유 1바이트
 - CRC16 검사 벡터: `123456789` → `29B1`
 - 세션 토큰: 생략 (FT-23)
+- 호기 와일드카드 (FT-37): `ID` 만 AGV 자리 `**` 허용 (코어 `FRAME_MGMT_ANY_ID '*'`), 응답 AGV 자리 = 실제 호기. 다른 CMD 는 호기 엄격 일치 (`**` 무응답)
+- 미정의 CMD · 페이로드 길이 틀림: `NG` 사유 7 (`MGMT_NG_ARG`)
 
 검사 벡터 (호기 07, 계산 확인 완료)
 
@@ -223,6 +225,7 @@ STX 'M' PAN MSG AGV(2) CMD(2) LEN(2) PAYLOAD(LEN×2) CRC16(4) ' ' BCC ETX
 | `Pr` 값 30 | `M0107Pr02001E200A 2` |
 | `PW` 1번 = 50 | `M0207PW03010032A992 B` |
 | `Pw` 정상, 저장값 50 | `M0207Pw03000032A43F 3` |
+| `ID` 호기 와일드카드 (FT-37) | `M01**ID002CF8 2` |
 
 명령 표 (1차 범위)
 
@@ -245,6 +248,13 @@ STX 'M' PAN MSG AGV(2) CMD(2) LEN(2) PAYLOAD(LEN×2) CRC16(4) ' ' BCC ETX
 
 - `docs/05` 표와 다른 점: `PW` 가 바로 저장 (FT-11, FND `commit()` 과 같은 경로), `IR` · `OR` 를 `IO` 하나로 합침, `PG` · `PI` · `SW` · `TA` · `TK` · `TX` 추가, 토큰 없음
 - 이름 · 자릿수 · 한계 · 기본값 · 묶음 순서의 출처 = 펌웨어(`ui_param_label()` · `param_limit()` · `s_menu[]`) → FND 와 자동 일치
+- C2 구현 확정 (코어 `feat/aft-remote`)
+  - `ID` 10바이트: 버전 = `version.h AGV_CORE_VER_MAJOR · MINOR · PATCH`, 규격 버전 = `MGMT_SPEC_VERSION` 1, 프로파일 = `seq_profile()`, 가이드 칸 수 = `D.guide_wide` 32 · 16 (첫 센서 응답 전 16)
+  - `PG`: `ui_menu_group()`, FND 묶음 순서 그대로, 개발 이미지 `TST` 1 묶음 첫 칸 포함 (FT-35 숨김은 앱 몫), 숨김 3개는 숨김 포함 1 일 때만, 램프 91\~93 은 `LO` 켜짐일 때만
+  - `PI`: 이름 있는 번호만 (램프 91\~93 = `G` · `R` · `Y`, 2자리, 0\~36, 기본값 0), 그 밖 `NG` 7. 읽기 전용 = FND 편집 불가 번호 (47\~49)
+  - `PR`: 개수 1\~15, 시작 + 개수 ≤ 256, 이름 없는 번호는 0
+  - `IO` 15바이트: 강제 마스크는 C3 전까지 0
+  - 램프 항목 저장 위치: EEPROM 아님, KEEP 영역 `KEEP_LAMP_EXT0`\~ (`run.c keep_sync()`)
 - 한글 이름 · 단위 · 편집기 종류 · 위험 표시 = 앱 `ParamCatalog` (FND 이름 키)
 
 ### 4.7 `ST` 상태 블록 (29바이트)
@@ -253,15 +263,17 @@ STX 'M' PAN MSG AGV(2) CMD(2) LEN(2) PAYLOAD(LEN×2) CRC16(4) ' ' BCC ETX
 |---|---|---|---|
 | 1 | 1 | 모드: 0 자동 · 1 수동 · 2 파라미터 · 3 원격 · 4 튜닝 · 5 IO 시험 | `D.ui_mode`, `tune_active()` |
 | 2 | 1 | 플래그: b0 주행 · b1 정지 중 · b2 시퀀스 · b3 비상정지 · b4 장애물 전 · b5 장애물 후 · b6 STOP 스위치 · b7 공차 | `D.flag_run` 등 |
-| 3 | 1 | 스텝 | 시퀀스 스텝 (접근 함수 미확인) |
-| 4 | 2 | 현재 속도 0.1 m/min | `D.vin_out` × `one_rpm_meter` |
+| 3 | 1 | 스텝 | `seq_is_active()` 이면 `seq_active_step()` (255 상한), 아니면 0. FND `RU` 표시와 같은 값 |
+| 4 | 2 | 현재 속도 0.1 m/min | 실측 두 바퀴 평균 `(\|rpm_flt[0]\| + \|rpm_flt[1]\|) / 2 × one_rpm_meter × 10` (FND `DSM 2` 와 같은 출처) |
 | 5 | 1 | 설정 속도 m/min | `param_active(P_SPEED_HIGH)` |
 | 6 | 6 | 오류 3종 각 2 | `D.system_err` · `D.stop_err` · `D.action_err` |
-| 7 | 2 | 스테이션 | `run_standby_num()` 또는 `P_STATION_NO` (미확인) |
-| 8 | 2 | 태그 수 | FND 표시 `DISP_TAG_COUNT` 출처 (미확인) |
+| 7 | 2 | 스테이션 | 스테이션 큐 첫 칸 `acs_station_get(0)` (FND `DSM 7` 과 같은 출처), 큐 빔 = 0 |
+| 8 | 2 | 태그 수 | 0 고정 (코어에 태그 수 세는 값 없음, FND `DSM 4` 는 최근 태그 번호 = 11번 첫 칸), 자리만 유지 |
 | 9 | 3 | 배터리 0.1 V 2 · % 1 | `P_BAT_DV` · `P_BAT_PERCENT` |
-| 10 | 2 | 정지 거리 cm | `P_STOP_LEN_CM` 또는 남은 정지 거리 (미확인) |
+| 10 | 2 | 정지 거리 cm | 정지 진행 중 남은 거리 `D.stop_pulses / one_length_pulse / 10` (FND `SL` 표시와 같은 출처), 정지 진행 아니면 0 |
 | 11 | 8 | 최근 태그 4개 각 2 | `comm_tag_num(0..3)` |
+
+- 응답 시점: 10 ms 틱 끝 (`sys.c scan_10ms()` 의 `mgmt_poll()`, `io_write()` 앞) → 매 틱 다시 계산하는 `D.action_err` 도 지금 값
 
 ### 4.8 조종 흐름
 
@@ -930,9 +942,9 @@ STX 'M' PAN MSG AGV(2) CMD(2) LEN(2) PAYLOAD(LEN×2) CRC16(4) ' ' BCC ETX
 |---|---|---|
 | F2808 플래시 · RAM 여유 (현장 · 개발 이미지) | `.map` 확인 | C1 · C6 · A1 |
 | `tune_arm()` 런타임 호출 안전성 | `tune.c` · `sys.c` 부팅 분기 정독 | C5 |
-| 시퀀스 스텝 · 태그 수 · 스테이션 · 정지 거리 값의 정확한 출처 | `ui.c show_auto()` · `run_value()` 정독 | C2 |
+| ~~시퀀스 스텝 · 태그 수 · 스테이션 · 정지 거리 값의 정확한 출처~~ | 확정 (C2, 4.7절) | C2 |
 | `D.guide_pos` 단위의 mm 환산 (3.445 mm 추정, `tune.h` 주석 근거) | `guide.c` 정독 + 실차 | C4 · V2 |
-| 램프 항목(91\~93) 저장 위치 | `ui.c` · `storage.c` | C2 |
+| ~~램프 항목(91\~93) 저장 위치~~ | 확정: KEEP 영역 (`run.c keep_sync()`, EEPROM 아님), C3 `PW` 에서 같은 경로 | C2 |
 | 수동 표 · 사이트 코드와 `UI_REMOTE` 의 상호작용 | DSP 앱 사이트 코드 | A1 |
 | BLE 왕복 지연 실제 값, Wi-Fi 공존 영향 | V1 측정 | B2 · F6 |
 | 브리지 설정 모드가 현장에서 항상 열리는지 (버튼 3 s · `setup on` 운용 절차) | 현장 절차 확인 | V1 |
