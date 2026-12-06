@@ -66,6 +66,7 @@ import kr.agv.cfgmanager.ui.more.AppSettingsScreen
 import kr.agv.cfgmanager.ui.more.MoreScreen
 import kr.agv.cfgmanager.ui.more.SessionSummaryScreen
 import kr.agv.cfgmanager.ui.more.ExportScreen
+import kr.agv.cfgmanager.ui.param.ParamRoute
 import kr.agv.cfgmanager.ui.pkg.PkgScreen
 import kr.agv.cfgmanager.ui.profiles.ProfileEditRoute
 import kr.agv.cfgmanager.ui.profiles.ProfileListRoute
@@ -298,6 +299,9 @@ fun AppRoot(container: AppContainer) {
                 composable(ROUTE_ABOUT) {
                     AboutScreen(container = container, onMessage = notify)
                 }
+                composable(ROUTE_PARAM) {
+                    ParamRoute(container = container)
+                }
             }
         }
     }
@@ -313,6 +317,9 @@ private const val ROUTE_SUMMARY = "summary"
 private const val ROUTE_APP_SETTINGS = "app_settings"
 private const val ROUTE_ABOUT = "about"
 
+/** 파라미터 화면 경로. 진입 버튼은 하단 탭 '차량' 과 함께 F8 에서 연결한다. */
+const val ROUTE_PARAM = "param"
+
 private fun subScreenTitle(route: String?): String = when {
     route == ROUTE_PROFILES -> "프로필"
     route == ROUTE_LIBRARY -> "SSID 라이브러리"
@@ -321,6 +328,7 @@ private fun subScreenTitle(route: String?): String = when {
     route == ROUTE_SUMMARY -> "연속 세팅 요약"
     route == ROUTE_APP_SETTINGS -> "앱 설정"
     route == ROUTE_ABOUT -> "정보"
+    route == ROUTE_PARAM -> "파라미터"
     route?.startsWith("profile/") == true -> "프로필 편집"
     else -> ""
 }

@@ -122,8 +122,14 @@ fun AppSettingsScreen(container: AppContainer) {
             )
         }
 
-        if (BuildConfig.DEBUG) {
-            InsetSection(title = "개발자 옵션") {
+        InsetSection(title = "개발자 옵션") {
+            SwitchRow(
+                label = "숨김 파라미터",
+                checked = settings.developerOptions,
+                onToggle = { container.settings.update { it.copy(developerOptions = !it.developerOptions) } },
+            )
+            if (BuildConfig.DEBUG) {
+                InsetDivider()
                 SwitchRow(
                     label = "가짜 브리지",
                     checked = settings.fakeBridge,

@@ -19,6 +19,8 @@ data class AppSettings(
     val responseIdleMs: Int = DEFAULT_IDLE_MS,
     /** 디버그 빌드의 가짜 브리지. 릴리스 빌드에서는 무시한다. */
     val fakeBridge: Boolean = false,
+    /** 파라미터 화면의 숨김 항목 3개(`ATD` `SR` `L`)와 `TST` 표시 (FT-35). */
+    val developerOptions: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SCAN_SECONDS = 10
@@ -47,6 +49,7 @@ object AppSettingsCodec {
     const val KEY_BATCH_DEFAULT = "batch_by_default"
     const val KEY_RESPONSE_IDLE = "response_idle_ms"
     const val KEY_FAKE_BRIDGE = "fake_bridge"
+    const val KEY_DEVELOPER = "developer_options"
 
     fun read(store: StringStore): AppSettings = AppSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == store.get(KEY_THEME) } ?: ThemeMode.System,
@@ -59,6 +62,7 @@ object AppSettingsCodec {
             ?.coerceIn(AppSettings.IDLE_MIN_MS, AppSettings.IDLE_MAX_MS)
             ?: AppSettings.DEFAULT_IDLE_MS,
         fakeBridge = store.get(KEY_FAKE_BRIDGE)?.toBooleanStrictOrNull() ?: false,
+        developerOptions = store.get(KEY_DEVELOPER)?.toBooleanStrictOrNull() ?: false,
     )
 
     fun write(store: StringStore, settings: AppSettings) {
@@ -68,5 +72,6 @@ object AppSettingsCodec {
         store.put(KEY_BATCH_DEFAULT, settings.batchByDefault.toString())
         store.put(KEY_RESPONSE_IDLE, settings.responseIdleMs.toString())
         store.put(KEY_FAKE_BRIDGE, settings.fakeBridge.toString())
+        store.put(KEY_DEVELOPER, settings.developerOptions.toString())
     }
 }
