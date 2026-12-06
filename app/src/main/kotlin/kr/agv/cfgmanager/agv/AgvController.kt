@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kr.agv.cfgmanager.core.agv.AgvErrors
+import kr.agv.cfgmanager.core.agv.CoreGate
+import kr.agv.cfgmanager.core.agv.FeatureGate
 import kr.agv.cfgmanager.core.agv.LinkFailure
 import kr.agv.cfgmanager.core.agv.LinkResult
 import kr.agv.cfgmanager.core.agv.MgmtReply
@@ -27,10 +29,13 @@ data class VehicleState(
     val busy: Boolean = false,
     /** 직전 명령 실패 사유 (단어). */
     val notice: String? = null,
+    /** 메인보드 코어 확인 (`M ID`). [CoreGate.Ok] 일 때만 폴링 · 차량 기능을 쓴다. */
+    val gate: CoreGate = CoreGate.Checking,
 )
 
 /**
- * 차량 상태 · 스위치 (계획서 F3). 상태 `ST` 는 화면이 보이는 동안만 [pollMs] 주기로 읽는다 (FT-44).
+ * 차량 상태 · 스위치 (계획서 F3). 보이기 시작하면 `ID` 로 코어 버전을 확인하고(F8), 통과하면 `ST` 를
+ * 화면이 보이는 동안만 [pollMs] 주기로 읽는다 (FT-44).
  * [exchange] 는 세션 잠금을 거쳐 한 번에 하나씩 보내는 함수 (컨테이너가 연결).
  */
 class AgvController(
@@ -51,15 +56,30 @@ class AgvController(
             job = null
             return
         }
-        if (job != null) return
-        flow.update { it.copy(notice = null) }
+        if (job?.isActive == true) return
+        flow.update { it.copy(notice = null, gate = CoreGate.Checking) }
         misses = 0
         job = scope.launch {
+            val gate = identify()
+            flow.update { it.copy(gate = gate) }
+            if (gate !is CoreGate.Ok) return@launch // 구버전 · 응답 없음: 폴링 없이 [retry] 를 기다린다
             while (isActive) {
                 poll()
                 delay(pollMs)
             }
         }
+    }
+
+    /** `다시 읽기`: 코어 확인부터 다시. */
+    fun retry() {
+        job?.cancel()
+        job = null
+        setVisible(true)
+    }
+
+    private suspend fun identify(): CoreGate {
+        val id = (exchange(MgmtRequest.Id) as? LinkResult.Ok)?.value as? MgmtReply.Id
+        return if (id == null) CoreGate.NoReply else FeatureGate.core(id)
     }
 
     fun start() = switch(MgmtRequest.START)

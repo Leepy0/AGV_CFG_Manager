@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kr.agv.cfgmanager.core.agv.CoreGate
 import kr.agv.cfgmanager.core.agv.LinkFailure
 import kr.agv.cfgmanager.core.agv.LinkResult
 import kr.agv.cfgmanager.core.agv.MgmtCodec
@@ -23,12 +24,16 @@ class AgvControllerTest {
 
     private val bad = LinkResult.Fail(LinkFailure.DspTimeout)
 
+    private fun id(version: String = "0.69.0") = MgmtReply.Id(version, 1, 1, 143, 1, 32, 7)
+
+    /** `ID` 는 [coreId] 로 따로 답하고 [sent] 에 넣지 않는다 (폴링 횟수 확인용). */
     private fun TestScope.rig(
         reply: (MgmtRequest) -> LinkResult<MgmtReply>,
         sent: MutableList<MgmtRequest> = mutableListOf(),
+        coreId: LinkResult<MgmtReply> = LinkResult.Ok(id()),
     ) = AgvController(
         scope = backgroundScope,
-        exchange = { sent += it; reply(it) },
+        exchange = { if (it == MgmtRequest.Id) coreId else { sent += it; reply(it) } },
         clock = { testScheduler.currentTime },
     )
 
@@ -49,6 +54,37 @@ class AgvControllerTest {
         c.setVisible(false)
         advanceTimeBy(5_000)
         assertEquals(3, sent.size, "숨기면 멈춤")
+    }
+
+    @Test
+    fun `코어 0_69_0 미만이면 구버전 - 폴링 없음`() = runTest {
+        val sent = mutableListOf<MgmtRequest>()
+        val c = rig({ LinkResult.Ok(st()) }, sent, coreId = LinkResult.Ok(id("0.67.0")))
+        c.setVisible(true)
+        advanceTimeBy(3_000)
+        assertEquals(CoreGate.Old("0.67.0"), c.state.value.gate)
+        assertTrue(sent.isEmpty())
+        assertNull(c.state.value.status)
+    }
+
+    @Test
+    fun `ID 응답 없음이면 메인보드 응답 없음 - 다시 읽기로 복귀`() = runTest {
+        var core: LinkResult<MgmtReply> = bad
+        val sent = mutableListOf<MgmtRequest>()
+        val c = AgvController(
+            backgroundScope,
+            { if (it == MgmtRequest.Id) core else { sent += it; LinkResult.Ok(st()) } },
+            { testScheduler.currentTime },
+        )
+        c.setVisible(true)
+        advanceTimeBy(3_000)
+        assertEquals(CoreGate.NoReply, c.state.value.gate)
+        assertTrue(sent.isEmpty())
+        core = LinkResult.Ok(id())
+        c.retry()
+        runCurrent()
+        assertEquals(CoreGate.Ok("0.69.0"), c.state.value.gate)
+        assertEquals(1, sent.size)
     }
 
     @Test

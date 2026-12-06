@@ -38,7 +38,7 @@ object FakeRoster {
         )
     }
 
-    private const val AGV_BRIDGE_FW = "0.9.2"
+    private const val AGV_BRIDGE_FW = "0.10.0"
 
     /** 저장 설정이 있는 보드를 만든다: 로그인 → set agv → save → 재부팅(이름이 새 호기로 바뀜). */
     private fun seedConfigured(device: FakeDevice, agv: Int) {

@@ -42,6 +42,9 @@ data class ParamUi(
     val coreVersion: String? = null,
 )
 
+/** `INT` 초기화 값 (FT-34 위험값). */
+private const val INT_RESET = 77
+
 /** 이름 · 한계 고정 정보는 앱 실행 동안 보관한다 (키: 주소 + 코어 버전 + 이미지 종류). */
 private val paramCaches = HashMap<String, MutableMap<Int, ParamStatic>>()
 
@@ -65,7 +68,7 @@ class ParamViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun initialAgv(): Int {
         val s = session.state.value
-        return s.snapshot?.config?.agv ?: BoardName.agvNumber(s.name.orEmpty()) ?: 1
+        return container.mainboardAgv() ?: BoardName.agvNumber(s.name.orEmpty()) ?: 1
     }
 
     fun selectGroup(index: Int) {
@@ -160,10 +163,15 @@ class ParamViewModel(private val container: AppContainer) : ViewModel() {
                         var next = cur.copy(saving = false, items = items, editing = null)
                         if (item.name == "ID_" && w.value != item.value) {
                             agvIdNow = w.value
+                            container.noteMainboardAgv(w.value)
                             next = next.copy(agvId = w.value, bridgeAsk = IdChange(item.value, w.value))
                         }
+                        // INT 77: 코어가 통신(CML) 0 · ID_ 0 으로 초기화 → 브리지와 호기 불일치, 다시 읽어도 응답 없음
+                        if (item.name == "INT" && value == INT_RESET) {
+                            next = next.copy(items = emptyList(), error = ParamFail.Reset)
+                        }
                         _ui.value = next
-                        if (item.name == "INT") load()
+                        if (item.name == "INT" && value != INT_RESET) load()
                     }
                 }
             }

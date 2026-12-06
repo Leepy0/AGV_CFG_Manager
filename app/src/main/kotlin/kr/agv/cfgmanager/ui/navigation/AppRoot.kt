@@ -2,6 +2,7 @@ package kr.agv.cfgmanager.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.Color
@@ -56,10 +58,14 @@ import kr.agv.cfgmanager.net.GatewayResult
 import kr.agv.cfgmanager.session.ConnectionChipMapper
 import kr.agv.cfgmanager.session.LinkStatus
 
+import kr.agv.cfgmanager.ui.components.ActionSpec
 import kr.agv.cfgmanager.ui.components.ConnectionChip
+import kr.agv.cfgmanager.ui.components.StatePanel
 
 import kr.agv.cfgmanager.ui.diagnostics.DiagnosticsRoute
+import kr.agv.cfgmanager.ui.drive.DriveRoute
 import kr.agv.cfgmanager.ui.history.HistoryRoute
+import kr.agv.cfgmanager.ui.io.IoScreen
 import kr.agv.cfgmanager.ui.library.LibraryRoute
 import kr.agv.cfgmanager.ui.more.AboutScreen
 import kr.agv.cfgmanager.ui.more.AppSettingsScreen
@@ -71,10 +77,13 @@ import kr.agv.cfgmanager.ui.pkg.PkgScreen
 import kr.agv.cfgmanager.ui.profiles.ProfileEditRoute
 import kr.agv.cfgmanager.ui.profiles.ProfileListRoute
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
+import kr.agv.cfgmanager.ui.tune.TuneRoute
+import kr.agv.cfgmanager.ui.vehicle.VehicleFeature
+import kr.agv.cfgmanager.ui.vehicle.VehicleRoute
 import kr.agv.cfgmanager.ui.work.WorkRoute
 
 /**
- * 앱 루트. 탭 4개(세팅 · 진단 · 이력 · 더보기)는 [NavigationSuiteScaffold] 가 고른다:
+ * 앱 루트. 탭 5개(세팅 · 차량 · 진단 · 이력 · 더보기)는 [NavigationSuiteScaffold] 가 고른다:
  * Compact 는 하단 바, Medium 이상은 내비게이션 레일 (F-G6). 보조 화면은 뒤로 가기 버튼을 쓰고 탭 바를 숨긴다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -205,7 +214,7 @@ fun AppRoot(container: AppContainer) {
                                 .padding(horizontal = AgvSpacing.L, vertical = AgvSpacing.S),
                         )
                     }
-                } else {
+                } else if (currentRoute != ROUTE_DRIVE) { // 조종 화면은 전체 화면: 자체 머리줄 · 닫기
                     Column {
                         CenterAlignedTopAppBar(
                             title = { Text(subScreenTitle(currentRoute), style = MaterialTheme.typography.titleMedium) },
@@ -249,6 +258,13 @@ fun AppRoot(container: AppContainer) {
                         container = container,
                         onOpenConsole = { openTab(TopLevelDestination.Diagnostics) },
                         onEditProfile = { id -> push(if (id == null) "profile/new" else "profile/$id") },
+                    )
+                }
+                composable(TopLevelDestination.Vehicle.route) {
+                    VehicleRoute(
+                        container = container,
+                        onOpenWork = { openTab(TopLevelDestination.Work) },
+                        onOpen = { feature -> push(feature.route()) },
                     )
                 }
                 composable(TopLevelDestination.Diagnostics.route) {
@@ -302,6 +318,24 @@ fun AppRoot(container: AppContainer) {
                 composable(ROUTE_PARAM) {
                     ParamRoute(container = container)
                 }
+                composable(ROUTE_IO) {
+                    WithAgv(container, onOpenWork = { openTab(TopLevelDestination.Work) }) { agv ->
+                        IoScreen(container = container, agvId = agv)
+                    }
+                }
+                composable(ROUTE_TUNE) {
+                    WithAgv(container, onOpenWork = { openTab(TopLevelDestination.Work) }) { agv ->
+                        TuneRoute(container = container, agvId = agv, onClose = { navController.popBackStack() })
+                    }
+                }
+                composable(ROUTE_DRIVE) {
+                    // 상단 바가 없어 Scaffold 가 이미 준 시스템 여백을 조종 화면이 다시 더하지 않게 한다
+                    Box(Modifier.consumeWindowInsets(innerPadding)) {
+                        WithAgv(container, onOpenWork = { openTab(TopLevelDestination.Work) }) { agv ->
+                            DriveRoute(container = container, agvId = agv, onClose = { navController.popBackStack() })
+                        }
+                    }
+                }
             }
         }
     }
@@ -317,8 +351,26 @@ private const val ROUTE_SUMMARY = "summary"
 private const val ROUTE_APP_SETTINGS = "app_settings"
 private const val ROUTE_ABOUT = "about"
 
-/** 파라미터 화면 경로. 진입 버튼은 하단 탭 '차량' 과 함께 F8 에서 연결한다. */
+/** 차량 탭에서 여는 화면 경로 (상태 화면의 기능 메뉴). */
 const val ROUTE_PARAM = "param"
+const val ROUTE_IO = "io"
+const val ROUTE_TUNE = "tune"
+const val ROUTE_DRIVE = "drive"
+
+private fun VehicleFeature.route(): String = when (this) {
+    VehicleFeature.Drive -> ROUTE_DRIVE
+    VehicleFeature.Io -> ROUTE_IO
+    VehicleFeature.Param -> ROUTE_PARAM
+    VehicleFeature.Tune -> ROUTE_TUNE
+}
+
+/** 메인보드 호기를 실제 값(연결 · `ID_` 변경 반영)으로 넘긴다. 연결이 없으면 장치 없음. */
+@Composable
+private fun WithAgv(container: AppContainer, onOpenWork: () -> Unit, content: @Composable (agv: Int) -> Unit) {
+    val state by container.session.state.collectAsStateWithLifecycle()
+    val agv = remember(state) { container.mainboardAgv() } // 연결이 바뀌면 다시 구한다
+    if (agv == null) StatePanel(title = "장치 없음", primary = ActionSpec("세팅으로", onOpenWork)) else content(agv)
+}
 
 private fun subScreenTitle(route: String?): String = when {
     route == ROUTE_PROFILES -> "프로필"
@@ -329,6 +381,8 @@ private fun subScreenTitle(route: String?): String = when {
     route == ROUTE_APP_SETTINGS -> "앱 설정"
     route == ROUTE_ABOUT -> "정보"
     route == ROUTE_PARAM -> "파라미터"
+    route == ROUTE_IO -> "IO"
+    route == ROUTE_TUNE -> "튜닝"
     route?.startsWith("profile/") == true -> "프로필 편집"
     else -> ""
 }

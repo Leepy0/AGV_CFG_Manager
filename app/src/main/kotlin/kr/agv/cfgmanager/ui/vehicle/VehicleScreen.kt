@@ -2,6 +2,14 @@ package kr.agv.cfgmanager.ui.vehicle
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +39,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kr.agv.cfgmanager.AppContainer
 import kr.agv.cfgmanager.agv.VehicleState
+import kr.agv.cfgmanager.core.agv.CoreGate
+import kr.agv.cfgmanager.core.agv.FeatureGate
+import kr.agv.cfgmanager.core.bridge.Capabilities
 import kr.agv.cfgmanager.session.LinkStatus
 import kr.agv.cfgmanager.ui.components.ActionSpec
 import kr.agv.cfgmanager.ui.components.ActionStyle
@@ -39,36 +50,57 @@ import kr.agv.cfgmanager.ui.components.ConfirmDialog
 import kr.agv.cfgmanager.ui.components.InsetDivider
 import kr.agv.cfgmanager.ui.components.InsetRow
 import kr.agv.cfgmanager.ui.components.InsetSection
+import kr.agv.cfgmanager.ui.components.OutlinedButton
 import kr.agv.cfgmanager.ui.components.PrimaryActionButton
 import kr.agv.cfgmanager.ui.components.PrimaryActionRow
 import kr.agv.cfgmanager.ui.components.StatePanel
 import kr.agv.cfgmanager.ui.components.WarningLine
+import kr.agv.cfgmanager.ui.theme.AgvSizes
 import kr.agv.cfgmanager.ui.theme.AgvSpacing
 import kr.agv.cfgmanager.ui.theme.AgvTheme
 
 /**
- * 차량 상태 화면 진입점 (F3). 보이는 동안만 `ST` 를 읽는다. 제목줄(호기 · 뒤로)과 탭 연결은 통합 단계(F8) 몫.
+ * 하단 탭 `차량` 진입점 (F3 · F8). 감지 순서: 연결 · 호기 → 브리지 `agv` 지원(help · 0.10.0 이상) → 코어 `ID` (0.69.0 이상).
+ * 통과하면 상태 화면 + 기능 메뉴(조종 · IO · 파라미터 · 튜닝). 보이는 동안만 `ST` 를 읽는다.
  */
 @Composable
-fun VehicleRoute(container: AppContainer, onOpenWork: () -> Unit) {
+fun VehicleRoute(container: AppContainer, onOpenWork: () -> Unit, onOpen: (VehicleFeature) -> Unit) {
     val session by container.session.state.collectAsStateWithLifecycle()
     val state by container.vehicle.state.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(Unit) {
-        container.vehicle.setVisible(true)
+    val agv = container.mainboardAgv()
+    val fw = session.snapshot?.fw ?: session.fw
+    val bridgeOk = FeatureGate.bridgeSupportsAgv(fw, session.snapshot?.capabilities ?: Capabilities())
+    val ready = session.link == LinkStatus.Connected && agv != null && bridgeOk
+    LifecycleResumeEffect(ready) {
+        if (ready) container.vehicle.setVisible(true)
         onPauseOrDispose { container.vehicle.setVisible(false) }
     }
-    val agv = session.snapshot?.config?.agv
     if (session.link != LinkStatus.Connected || agv == null) {
         StatePanel(title = "장치 없음", primary = ActionSpec("세팅으로", onOpenWork))
         return
     }
-    VehicleScreen(
-        agvLabel = "%02d호".format(agv),
-        state = state,
-        onStart = container.vehicle::start,
-        onStop = container.vehicle::stop,
-        onClearError = container.vehicle::clearError,
-    )
+    if (!bridgeOk) {
+        StatePanel(title = "agv 미지원", body = "브리지 ${fw ?: "?"} · ${FeatureGate.BRIDGE_MIN} 이상", isError = true)
+        return
+    }
+    when (val gate = state.gate) {
+        CoreGate.Checking -> StatePanel(title = "읽는 중", loading = true)
+        CoreGate.NoReply -> StatePanel(
+            title = "메인보드 응답 없음", isError = true, primary = ActionSpec("다시 읽기", container.vehicle::retry),
+        )
+        is CoreGate.Old -> StatePanel(
+            title = "구버전", body = "코어 ${gate.version} · ${FeatureGate.CORE_MIN} 이상", isError = true,
+            primary = ActionSpec("다시 읽기", container.vehicle::retry),
+        )
+        is CoreGate.Ok -> VehicleScreen(
+            agvLabel = "%02d호".format(agv),
+            state = state,
+            onStart = container.vehicle::start,
+            onStop = container.vehicle::stop,
+            onClearError = container.vehicle::clearError,
+            onOpen = onOpen,
+        )
+    }
 }
 
 @Composable
@@ -78,6 +110,7 @@ fun VehicleScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onClearError: () -> Unit,
+    onOpen: (VehicleFeature) -> Unit = {},
 ) {
     val status = state.status
     val view = status?.let(VehicleModel::view)
@@ -107,7 +140,11 @@ fun VehicleScreen(
                     modifier = Modifier.alpha(if (state.lost) 0.4f else 1f),
                     verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
                 ) {
-                    LatencyChip(state.rttMs, Modifier.align(Alignment.End))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FeatureMenu(enabled = !state.busy && !state.lost, onOpen = onOpen)
+                        Spacer(Modifier.weight(1f))
+                        LatencyChip(state.rttMs)
+                    }
                     StatusCard(view)
                     view.tiles.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
@@ -169,6 +206,23 @@ fun VehicleScreen(
 }
 
 private enum class Ask { None, Start, Clear }
+
+/** 기능 메뉴: 조종 · IO · 파라미터 · 튜닝 (카테고리 드롭다운). */
+@Composable
+private fun FeatureMenu(enabled: Boolean, onOpen: (VehicleFeature) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) {
+            Text("기능")
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(AgvSizes.IconSmall))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            VehicleFeature.entries.forEach { feature ->
+                DropdownMenuItem(text = { Text(feature.label) }, onClick = { open = false; onOpen(feature) })
+            }
+        }
+    }
+}
 
 @Composable
 private fun LatencyChip(rttMs: Int?, modifier: Modifier = Modifier) {

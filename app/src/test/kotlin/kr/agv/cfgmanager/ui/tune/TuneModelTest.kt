@@ -26,16 +26,23 @@ class TuneModelTest {
     }
 
     @Test
-    fun `진입 하면 t1 표시, 키로 메뉴 왕복`() = runTest {
+    fun `진입 하면 T1 표시 (대문자), 키로 메뉴 왕복`() = runTest {
         val rig = Rig().ready()
         rig.model.enter()
         assertEquals(TunePhase.Active, rig.model.ui.value.phase)
-        assertEquals("t1   ", rig.model.ui.value.text)
+        assertEquals("T1   ", rig.model.ui.value.text)
         rig.model.key(TuneKeys.MODE)
-        assertEquals("t2   ", rig.model.ui.value.text)
+        assertEquals("T2   ", rig.model.ui.value.text)
         rig.model.key(TuneKeys.MODE)
-        assertEquals("t1   ", rig.model.ui.value.text)
+        assertEquals("T1   ", rig.model.ui.value.text)
         assertNull(rig.model.ui.value.notice)
+    }
+
+    @Test
+    fun `점 · 깜박임 비트는 b0 = 첫 글자 b4 = 끝 글자`() {
+        val ui = TuneUi(phase = TunePhase.Active, text = "T21CH", dots = 0x02, blink = 0x10)
+        assertEquals(listOf(false, true, false, false, false), (0..4).map(ui::dotAt))
+        assertEquals(listOf(false, false, false, false, true), (0..4).map(ui::blinkAt))
     }
 
     @Test

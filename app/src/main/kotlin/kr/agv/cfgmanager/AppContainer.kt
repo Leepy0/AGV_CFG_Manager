@@ -153,6 +153,20 @@ class AppContainer(context: Context) {
 
     private var agvLink: Pair<IBridgeChannel, AgvLink>? = null
 
+    /** `ID_` 로 바꾼 메인보드 호기 (연결 주소 → 새 호기). 브리지 설정 호기는 재부팅 전까지 그대로다. */
+    @Volatile
+    private var agvRenamed: Pair<String?, Int>? = null
+
+    /** 차량 화면들이 메인보드에 보내는 호기: `ID_` 로 바꾼 값이 있으면 그 값, 아니면 브리지 설정 호기. 연결 없으면 null. */
+    fun mainboardAgv(): Int? {
+        val s = session.state.value
+        return agvRenamed?.takeIf { it.first == s.address }?.second ?: s.snapshot?.config?.agv
+    }
+
+    fun noteMainboardAgv(agv: Int) {
+        agvRenamed = session.state.value.address to agv
+    }
+
     /**
      * 차량 상태 · 스위치 (F3). 명령은 세션 독점 구간에서 하나씩 보낸다 (BLE 호출은 메인 스레드).
      * 작업 중(적용 · 초기화 · 원본 받기)이면 보내지 않고 `Busy` 로 돌려준다.
@@ -165,7 +179,7 @@ class AppContainer(context: Context) {
             } else {
                 try {
                     session.withExclusive { channel ->
-                        val agv = session.state.value.snapshot?.config?.agv ?: 1
+                        val agv = mainboardAgv() ?: 1
                         val link = agvLink?.takeIf { it.first === channel }?.second
                             ?: AgvLink(channel, agv).also { agvLink = channel to it }
                         link.agvId = agv

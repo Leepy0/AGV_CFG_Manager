@@ -104,7 +104,7 @@ fun ParamRoute(container: AppContainer) {
             ui.error != null -> StatePanel(
                 title = ui.error!!.text,
                 isError = true,
-                primary = ActionSpec("다시 읽기", vm::load),
+                primary = if (ui.error == ParamFail.Reset) null else ActionSpec("다시 읽기", vm::load),
             )
             else -> LazyColumn(modifier = Modifier.weight(1f).insetGroup()) {
                 itemsIndexed(ui.items, key = { _, it -> it.index }) { i, item ->

@@ -156,11 +156,32 @@ class ParamModelTest {
     }
 
     @Test
+    fun `ID_ 쓰기 응답은 새 호기로 와도 받는다 - 값은 응답 값`() = runTest {
+        val rig = Rig().ready()
+        val id = rig.load(3).first { it.name == "ID_" }
+        assertEquals(ParamWrite.Saved(8), rig.repo.write(id, 8))
+        assertEquals(8, rig.agv.agvId)
+        rig.link.agvId = 8
+        assertIs<ParamLoad.Ok>(rig.repo.load(3, false))
+    }
+
+    @Test
+    fun `INT 77 뒤 링크 사유는 링크`() = runTest {
+        val rig = Rig().ready()
+        val int = rig.load(5).first { it.name == "INT" }
+        assertEquals(ParamWrite.Saved(0), rig.repo.write(int, 77))
+        rig.link.agvId = 0
+        val drs = rig.load(1).first { it.name == "DRS" }
+        assertEquals(ParamFail.Link, assertIs<ParamWrite.Failed>(rig.repo.write(drs, 40)).why)
+    }
+
+    @Test
     fun `응답 없음 한계 밖 주행 중은 단어로`() = runTest {
         val rig = Rig().ready()
         rig.agv.dropReply = true
         assertEquals(ParamFail.NoReply, assertIs<ParamLoad.Fail>(rig.repo.load(1, false)).why)
         assertEquals(ParamFail.Limit, ngFail(4))
+        assertEquals(ParamFail.Link, ngFail(5))
         assertEquals(ParamFail.Running, ngFail(1))
     }
 

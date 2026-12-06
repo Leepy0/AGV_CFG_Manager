@@ -147,7 +147,7 @@ private fun KeyRow(vararg keys: Pair<String, Int>, onKey: (Int) -> Unit) {
     }
 }
 
-/** FND 5자리. 점 · 깜박임은 글자 순서 비트 (bit i = i 번째 글자). 응답이 끊기면 흐리게. */
+/** FND 5자리. 점 · 깜박임은 b0 = 첫 글자 ~ b4 = 끝 글자 ([TuneUi.dotAt] · [TuneUi.blinkAt]). 응답이 끊기면 흐리게. */
 @Composable
 private fun Fnd(ui: TuneUi) {
     var blinkOn by remember { mutableStateOf(true) }
@@ -159,14 +159,14 @@ private fun Fnd(ui: TuneUi) {
     ) {
         Row(modifier = Modifier.padding(AgvSpacing.L), horizontalArrangement = Arrangement.spacedBy(AgvSpacing.S)) {
             ui.text.padEnd(5).take(5).forEachIndexed { i, c ->
-                val hidden = (ui.blink shr i) and 1 == 1 && !blinkOn
+                val hidden = ui.blinkAt(i) && !blinkOn
                 Box(modifier = Modifier.weight(1f).aspectRatio(0.7f), contentAlignment = Alignment.Center) {
                     Text(
                         if (hidden) " " else c.toString(),
                         style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace),
                         textAlign = TextAlign.Center,
                     )
-                    if ((ui.dots shr i) and 1 == 1) {
+                    if (ui.dotAt(i)) {
                         Box(
                             modifier = Modifier.align(Alignment.BottomEnd).size(AgvSpacing.S)
                                 .background(MaterialTheme.colorScheme.primary, CircleShape),

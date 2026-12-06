@@ -31,7 +31,7 @@ object TuneKeys {
 enum class TunePhase { Idle, Active, Ended }
 
 /**
- * 화면 상태. [text] = FND 5글자, [dots] · [blink] = 글자 순서대로 자리 비트 (bit i = i 번째 글자).
+ * 화면 상태. [text] = FND 5글자(대문자), [dots] · [blink] = 코어 `TX` 비트: b0 = 첫 글자 ~ b4 = 끝 글자 (예 `T2.1CH` 점 0x02).
  * [lost] = 연속 응답 실패 (화면 흐리게, 폴링은 계속).
  */
 data class TuneUi(
@@ -42,6 +42,9 @@ data class TuneUi(
     val lost: Boolean = false,
     val notice: String? = null,
 ) {
+    fun dotAt(i: Int): Boolean = (dots shr i) and 1 == 1
+    fun blinkAt(i: Int): Boolean = (blink shr i) and 1 == 1
+
     companion object { const val BLANK = "     " }
 }
 

@@ -52,12 +52,17 @@ enum class ParamFail(val text: String) {
     Unsupported("미지원"),
     Busy("굽기 중"),
     NotConnected("연결 없음"),
+    Link("링크"),
+
+    /** `INT` 77 뒤: 통신 · 호기 초기화로 브리지와 연결 끊김. */
+    Reset("초기화 · 연결 끊김"),
 }
 
 /** `mgmt.h MGMT_NG_*`: 1 운전 중 · 2 모드 · 4 한계. 그 밖은 응답 없음으로 묶는다. */
 fun ngFail(reason: Int): ParamFail = when (reason) {
     1, 2 -> ParamFail.Running
     4 -> ParamFail.Limit
+    5 -> ParamFail.Link
     else -> ParamFail.NoReply
 }
 

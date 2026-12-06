@@ -127,7 +127,8 @@ fun IoContent(
                 Grid(view.outputsBasic, BASIC_COLUMNS) { Cell(it, output = true, wide = true, enabled = ui.testOn, onClick = { c -> onCell(c) }) }
             }
             Section("확장", view.outputsExt.size, dim = !view.extBoard) {
-                Grid(view.outputsExt, EXT_COLUMNS) { Cell(it, output = true, wide = false, enabled = ui.testOn, onClick = { c -> onCell(c) }) }
+                // 확장 보드 없으면 코어가 확장 출력 0~15 를 거부(값 오류)하므로 누르지 못하게 한다
+                Grid(view.outputsExt, EXT_COLUMNS) { Cell(it, output = true, wide = false, enabled = ui.testOn && view.extBoard, onClick = { c -> onCell(c) }) }
             }
         }
     }

@@ -3,6 +3,14 @@ package kr.agv.cfgmanager.ui.vehicle
 import kr.agv.cfgmanager.core.agv.AgvErrors
 import kr.agv.cfgmanager.core.agv.MgmtReply
 
+/** 차량 탭에서 여는 화면 (상태 화면의 기능 메뉴). */
+enum class VehicleFeature(val label: String) {
+    Drive("조종"),
+    Io("IO"),
+    Param("파라미터"),
+    Tune("튜닝"),
+}
+
 /** 상태 카드 색 계열: 주행 = 정상색, 오류 = 알람색, 그 밖 = 중립. */
 enum class Tone { Run, Idle, Alarm }
 
