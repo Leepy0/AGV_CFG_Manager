@@ -79,6 +79,7 @@ fun DriveRoute(container: AppContainer, agvId: Int, onClose: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.start() }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.leave() }
+    DisposableEffect(vm) { onDispose { vm.leave() } } // 컴포지션 이탈 (ViewModel 이 화면보다 오래 살 때)
     BackHandler { vm.close(onClose) }
     val activity = LocalActivity.current
     DisposableEffect(activity) {
@@ -96,7 +97,9 @@ fun DriveRoute(container: AppContainer, agvId: Int, onClose: () -> Unit) {
         onClose = { vm.close(onClose) },
         onEnter = vm.session::enter,
         onReconnect = vm::start,
+        onIdentify = vm.session::identify,
         onTarget = vm.session::setTarget,
+        onRelease = vm.session::release,
         onObstacleOff = vm.session::requestObstacleOff,
         onStop = vm.session::stop,
     )
@@ -110,7 +113,9 @@ fun DriveScreen(
     onClose: () -> Unit,
     onEnter: () -> Unit,
     onReconnect: () -> Unit,
+    onIdentify: () -> Unit,
     onTarget: (left: Int, right: Int, buttonMode: Boolean) -> Unit,
+    onRelease: () -> Unit,
     onObstacleOff: (Boolean) -> Unit,
     onStop: () -> Unit,
 ) {
@@ -119,6 +124,8 @@ fun DriveScreen(
     var askEnter by rememberSaveable { mutableStateOf(false) }
     var askObstacle by rememberSaveable { mutableStateOf(false) }
     val driving = ui.phase == DrivePhase.Driving
+    // 해제 팝업 동안 패드 끔 → 패드가 사라지며 손 뗌 (누른 손가락이 그대로여도 목표 0 유지)
+    val padOn = driving && !askObstacle
     val lost = ui.phase == DrivePhase.Lost
     val alert = ui.obstacleOff
     val warn = AgvTheme.status.warn
@@ -152,33 +159,38 @@ fun DriveScreen(
             SegmentedControl(
                 options = listOf("스틱", "버튼"),
                 selectedIndex = if (buttonMode) 1 else 0,
-                onSelect = {
-                    onTarget(0, 0, buttonMode)
-                    buttonMode = it == 1
-                },
+                onSelect = { buttonMode = it == 1 }, // 이전 패드가 사라지며 손 뗌
                 modifier = Modifier.width(AgvDriveSizes.Pad),
             )
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val overlay: @Composable BoxScope.() -> Unit = {
                     PadNotice(
                         phase = ui.phase,
-                        onRetry = { if (lost) onReconnect() else askEnter = true },
+                        onRetry = {
+                            if (lost) {
+                                onReconnect()
+                            } else {
+                                askEnter = true
+                                onIdentify()
+                            }
+                        },
                     )
                 }
                 val speed = SPEEDS[speedIndex]
                 if (buttonMode) {
                     ButtonPad(
-                        enabled = driving,
+                        enabled = padOn,
                         alert = alert,
                         onPress = { k: JoyButton -> JoyMixer.button(k, speed).let { (l, r) -> onTarget(l, r, true) } },
-                        onRelease = { onTarget(0, 0, true) },
+                        onRelease = onRelease,
                         overlay = overlay,
                     )
                 } else {
                     JoystickPad(
-                        enabled = driving,
+                        enabled = padOn,
                         alert = alert,
                         onMove = { x, y -> JoyMixer.stick(x, y, speed).let { (l, r) -> onTarget(l, r, false) } },
+                        onRelease = onRelease,
                         overlay = overlay,
                     )
                 }
@@ -189,12 +201,7 @@ fun DriveScreen(
                 PrimaryActionButton(
                     text = if (ui.obstacleOff) "장애물 켬" else "장애물 해제",
                     onClick = {
-                        if (ui.obstacleOff) {
-                            onObstacleOff(false)
-                        } else {
-                            onTarget(0, 0, buttonMode)
-                            askObstacle = true
-                        }
+                        if (ui.obstacleOff) onObstacleOff(false) else askObstacle = true
                     },
                     modifier = Modifier.weight(1f),
                     enabled = driving && ui.obstacleSensor,
@@ -276,7 +283,11 @@ private fun TopRow(title: String, ui: DriveUi, onClose: () -> Unit) {
                 Text(
                     latencyText(ui),
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (lost) AgvTheme.status.alarm else MaterialTheme.colorScheme.onSurface,
+                    color = when {
+                        lost -> AgvTheme.status.alarm
+                        latencySlow(ui.latencyMs) -> AgvTheme.status.warn
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                 )
             }
         }

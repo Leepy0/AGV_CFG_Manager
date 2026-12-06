@@ -2,6 +2,7 @@ package kr.agv.cfgmanager.core.agv
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,9 +51,11 @@ data class DriveUi(
  * 원격 조종 루프 (계획서 F6). 한 번의 [run] = 화면 한 번 방문: 식별 `I` → 팝업 확인 [enter] → `E` → 100 ms 마다 `D`.
  * - 목표 변화 없어도 같은 값 재송신 (DSP 데드맨 300 ms 유지)
  * - 응답 없음 2회 연속 · 채널 끊김 → [DrivePhase.Lost], `S` · `X` 한 번씩 뒤 송신 중지
- * - [stop]: 다음 송신을 `S` 3회로 교체, 손 뗄 때까지 목표 0
+ * - [stop]: 다음 송신을 `S` 3회로 교체, 누르는 중이면 [release] 까지 목표 0
  * - [exit] · 코루틴 취소(화면 이탈 · 백그라운드): `S` 뒤 `X`
- * - 장애물 해제: 매 프레임 b0 유지, [CLEAR_MS] 뒤 앱이 내림 → 재해제는 팝업 다시
+ * - 장애물 해제: 매 프레임 b0 유지, [CLEAR_MS] 뒤 · DSP 취소(`O` → `O` 아님) 때 앱이 내림 → 재해제는 팝업 다시
+ * - 깨움 송신(손 뗌 · 정지 등): 첫 회 즉시, 연달아면 [MIN_GAP_MS] 간격
+ * - [run] 동안 채널 연결 우선순위 HIGH, 끝나면 BALANCED
  *
  * [run] 은 채널 독점(`withExclusive`) 안에서 부른다. 입력 함수는 아무 스레드에서 불러도 된다.
  */
@@ -67,15 +70,20 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
     @Volatile private var targetL = 0
     @Volatile private var targetR = 0
     @Volatile private var buttonMode = false
-    /** [stop] 뒤 손 뗌(0, 0) 전까지 목표 0. */
+    /** 패드 누르는 중 ([setTarget] ~ [release]). */
+    @Volatile private var touching = false
+    /** 누르는 중 [stop] 뒤 [release] 전까지 목표 0. 불감대 (0, 0) 은 풀지 않음. */
     @Volatile private var latched = false
     @Volatile private var clearSince = -1L
     @Volatile private var enterWanted = false
     @Volatile private var exitWanted = false
+    @Volatile private var identifyWanted = false
 
     /** `E` 보낸 뒤 `X` 전 (응답 없던 `E` 포함, 끝에 `S` · `X` 보낼 대상). */
     private var remote = false
     private val rtt = ArrayDeque<Long>()
+    /** 해제 요청 뒤 `O` 응답 받음 (루프 안에서만). */
+    private var clearSeen = false
 
     /** 진입 팝업 [시작]. */
     fun enter() {
@@ -83,15 +91,27 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         wake.trySend(Unit)
     }
 
-    /** 바퀴 목표 (JSP 대비 %, -100~100). 0, 0 = 손 뗌 → 다음 주기 기다리지 않고 송신. */
+    /** 다시 연결 팝업 열 때: 식별 `I` 다시 (램프 10 s). */
+    fun identify() {
+        identifyWanted = true
+        wake.trySend(Unit)
+    }
+
+    /** 누르는 중 바퀴 목표 (JSP 대비 %, -100~100). 불감대 (0, 0) 도 여기로 (손 뗌 아님). */
     fun setTarget(left: Int, right: Int, buttonMode: Boolean = false) {
-        val release = left == 0 && right == 0
-        val moving = targetL != 0 || targetR != 0
-        if (release) latched = false
+        touching = true
         targetL = left.coerceIn(-100, 100)
         targetR = right.coerceIn(-100, 100)
         this.buttonMode = buttonMode
-        if (release && moving) wake.trySend(Unit)
+    }
+
+    /** 손 뗌 · 터치 취소 · 패드 사라짐: 목표 0, 정지 래치 해제, 움직이던 중이면 다음 주기 기다리지 않고 송신. */
+    fun release() {
+        val moving = targetL != 0 || targetR != 0
+        touching = false
+        latched = false
+        targetL = 0; targetR = 0
+        if (moving) wake.trySend(Unit)
     }
 
     /** 장애물 해제 요청 (팝업 확인 뒤 true). 원격 중에만 받는다. */
@@ -102,9 +122,11 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         wake.trySend(Unit)
     }
 
-    /** 정지: 진행 중 주기와 무관하게 다음 송신부터 `S` 3회. */
+    /** 정지: 진행 중 주기와 무관하게 다음 송신부터 `S` 3회. 진입 중 · 원격 중만 (그 밖은 보낼 것 없음). */
     fun stop() {
-        latched = true
+        val phase = ui.value.phase
+        if (phase != DrivePhase.Entering && phase != DrivePhase.Driving) return
+        latched = touching
         stopLeft.set(STOP_REPEAT)
         dropObstacle()
         ui.update { it.copy(stopping = true) }
@@ -123,9 +145,16 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
     suspend fun run(link: AgvLink) {
         reset()
         try {
-            readParams(link)
+            if (exitWanted) return
+            link.fastLink(true)
             if (link.joy(JoyCommand.Identify).channelLost()) return lost()
+            readParams(link)
             while (!exitWanted) {
+                if (identifyWanted) {
+                    identifyWanted = false
+                    if (link.joy(JoyCommand.Identify).channelLost()) return lost()
+                    continue
+                }
                 if (!enterWanted) {
                     wake.receive()
                     continue
@@ -141,17 +170,20 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         } finally {
             withContext(NonCancellable) {
                 leaveRemote(link)
+                link.fastLink(false)
+                exitWanted = false
                 dropObstacle()
                 ui.update { it.copy(phase = if (it.phase == DrivePhase.Lost) DrivePhase.Lost else DrivePhase.Closed, stopping = false) }
             }
         }
     }
 
+    /** 새 방문. [exitWanted] 는 남긴다 (독점 대기 중 누른 닫기). */
     private fun reset() {
         while (wake.tryReceive().isSuccess) Unit
         targetL = 0; targetR = 0; buttonMode = false; latched = false
         stopLeft.set(0); clearSince = -1L
-        enterWanted = false; exitWanted = false
+        enterWanted = false; identifyWanted = false
         remote = false
         rtt.clear()
         ui.value = ui.value.let { DriveUi(DrivePhase.Confirm, jsp = it.jsp, obstacleSensor = it.obstacleSensor, guideCells = it.guideCells) }
@@ -168,7 +200,9 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
     }
 
     private suspend fun enterOnce(link: AgvLink): Boolean {
-        ui.update { it.copy(phase = DrivePhase.Entering) }
+        latched = false
+        stopLeft.set(0)
+        ui.update { it.copy(phase = DrivePhase.Entering, stopping = false) }
         remote = true
         val phase = when (val r = link.joy(JoyCommand.Enter)) {
             is LinkResult.Ok -> if (r.value.state == JoyState.NotRemote) {
@@ -192,6 +226,7 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         targetL = 0; targetR = 0
         while (wake.tryReceive().isSuccess) Unit
         var misses = 0
+        var woke = false
         while (!exitWanted) {
             val t0 = clock()
             if (clearSince >= 0 && t0 - clearSince >= CLEAR_MS) dropObstacle()
@@ -202,6 +237,7 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
                     misses = 0
                     recordRtt(clock() - t0)
                     ui.update { it.copy(reply = r.value, latencyMs = (rtt.sum() / rtt.size).toInt()) }
+                    watchClear(r.value.state)
                     if (r.value.state == JoyState.NotRemote) {
                         remote = false
                         dropObstacle()
@@ -214,8 +250,24 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
                     if (r.failure is LinkFailure.Channel || misses >= LOST_MISSES) return lost()
                 }
             }
+            if (woke) {
+                val gap = t0 + MIN_GAP_MS - clock()
+                if (gap > 0) delay(gap)
+            }
             val wait = t0 + period - clock()
-            if (wait > 0) withTimeoutOrNull(wait) { wake.receive() }
+            woke = wait > 0 && withTimeoutOrNull(wait) { wake.receive() } != null
+        }
+    }
+
+    /** DSP 가 해제를 취소(데드맨 · `S` · 오류)하면 `O` 가 빠진다 → b0 내림 (재해제는 팝업). */
+    private fun watchClear(state: JoyState) {
+        if (clearSince < 0) {
+            clearSeen = false
+        } else if (state == JoyState.ObstacleClear) {
+            clearSeen = true
+        } else if (clearSeen) {
+            clearSeen = false
+            dropObstacle()
         }
     }
 
@@ -255,6 +307,9 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         /** 장애물 해제 만료 (FT-28). */
         const val CLEAR_MS = 30_000L
         const val STOP_REPEAT = 3
+
+        /** 연달은 깨움 송신 최소 간격 (FT-21 주기 근거: 브리지 100 ms 틱 여유). */
+        const val MIN_GAP_MS = 30L
         const val LOST_MISSES = 2
         private const val RTT_WINDOW = 8
 

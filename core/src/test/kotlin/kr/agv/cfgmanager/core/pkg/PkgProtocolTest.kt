@@ -32,6 +32,7 @@ class PkgProtocolTest {
         assertFalse(BridgeCommands.isBulkRead("dsp pkg json"))
         assertFalse(BridgeCommands.isBulkRead("dsp"))
         assertTrue(BridgeCommands.isBulkRead("agv J0107E000000000270"))
+        assertFalse(BridgeCommands.isBulkRead("agv M0107PW0300010012AB"))
     }
 
     @Test

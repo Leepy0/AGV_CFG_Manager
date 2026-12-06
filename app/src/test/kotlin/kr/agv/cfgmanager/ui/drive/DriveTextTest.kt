@@ -33,5 +33,8 @@ class DriveTextTest {
         assertEquals("주행 중", padNotice(DrivePhase.Refused("주행 중")))
         assertEquals(3, kr.agv.cfgmanager.ble.SignalGrade.of(latencyRssi(38)).bars)
         assertEquals(1, kr.agv.cfgmanager.ble.SignalGrade.of(latencyRssi(null)).bars)
+        assertEquals(false, latencySlow(null))
+        assertEquals(false, latencySlow(199))
+        assertEquals(true, latencySlow(200))
     }
 }

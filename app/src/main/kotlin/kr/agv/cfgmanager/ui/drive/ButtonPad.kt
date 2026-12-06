@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import kr.agv.cfgmanager.ui.theme.AgvSizes
 /**
  * 버튼 패드: 전진 · 후진 · 좌회전 · 우회전. 누르는 동안만 [onPress] 값 유지, 떼면 [onRelease] (FT-32).
  * 누르는 중 다른 버튼은 무시 (동시 누름 무시). [enabled] 가 아니면 버튼 대신 [overlay].
+ * 누르는 중 패드가 사라져도(비활성 · 모드 전환 · 화면 이탈) [onRelease].
  */
 @Composable
 fun ButtonPad(
@@ -56,6 +58,7 @@ fun ButtonPad(
             overlay()
             return@PadBase
         }
+        DisposableEffect(Unit) { onDispose { release() } }
         val touch: (JoyButton, Boolean) -> Unit = { k, down ->
             if (down && active == null) {
                 active = k

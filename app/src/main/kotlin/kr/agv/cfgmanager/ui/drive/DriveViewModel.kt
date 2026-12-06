@@ -35,11 +35,16 @@ fun latencyText(ui: DriveUi): String = when {
     else -> "${ui.latencyMs} ms"
 }
 
+/** 느린 링크: 왕복 이동 평균이 데드맨(300 ms) 근처 → 지연 칩 경고색. */
+const val SLOW_LATENCY_MS = 200
+
+fun latencySlow(latencyMs: Int?): Boolean = latencyMs != null && latencyMs >= SLOW_LATENCY_MS
+
 /** [SignalBars] 입력용: 지연을 신호 등급 RSSI 로 바꾼다 (막대 3 · 2 · 1). */
 fun latencyRssi(latencyMs: Int?): Int = when {
     latencyMs == null -> -90
     latencyMs < 80 -> -50
-    latencyMs < 200 -> -70
+    latencyMs < SLOW_LATENCY_MS -> -70
     else -> -90
 }
 
@@ -68,6 +73,7 @@ class DriveViewModel(
     val ui: StateFlow<DriveUi> = session.state
 
     private var job: Job? = null
+    private var closing = false
 
     fun start() {
         if (job?.isActive == true) return
@@ -85,12 +91,17 @@ class DriveViewModel(
         job = null
     }
 
-    /** 닫기: `S` → `X` 끝난 뒤 [onClosed]. */
+    /** 닫기: 세션 작업이 있으면 `S` → `X` 끝난 뒤 [onClosed]. 진행 중 다시 눌러도 한 번만. */
     fun close(onClosed: () -> Unit) {
-        val running = job
+        if (closing) return
+        closing = true
+        val running = job?.takeIf { it.isActive }
         viewModelScope.launch {
-            session.exit()
-            running?.join()
+            if (running != null) {
+                session.exit()
+                running.join()
+            }
+            closing = false
             onClosed()
         }
     }

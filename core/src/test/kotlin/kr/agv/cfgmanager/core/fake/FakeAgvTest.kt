@@ -126,6 +126,15 @@ class FakeAgvTest {
     }
 
     @Test
+    fun `해제 중이면 막힘 없어도 O (코어 rel 기준)`() = runTest {
+        val rig = Rig().ready()
+        rig.enter()
+        assertEquals(JoyState.ObstacleClear, rig.drive(50, 50, flags = 1).state)
+        rig.drive(50, 50, flags = 0)
+        assertEquals(JoyState.Run, rig.drive(50, 50, flags = 0).state)
+    }
+
+    @Test
     fun `비상정지와 STOP 스위치와 오류 - 안전 정지 또는 원격 종료`() = runTest {
         val rig = Rig().ready()
         rig.enter()

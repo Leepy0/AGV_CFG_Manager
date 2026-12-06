@@ -77,6 +77,6 @@ object BridgeCommands {
         return "agv $body"
     }
 
-    /** 콘솔 · 원문 기록에서 빼는 명령: 패키지 조각 읽기(긴 base64 줄), `agv` 통과(조종 10 Hz). */
-    fun isBulkRead(line: String): Boolean = line.startsWith("dsp pkg read ") || line.startsWith("agv ")
+    /** 콘솔 · 원문 기록에서 빼는 명령: 패키지 조각 읽기(긴 base64 줄), `agv J` 통과(조종 10 Hz). `agv M` 은 남김. */
+    fun isBulkRead(line: String): Boolean = line.startsWith("dsp pkg read ") || line.startsWith("agv J")
 }

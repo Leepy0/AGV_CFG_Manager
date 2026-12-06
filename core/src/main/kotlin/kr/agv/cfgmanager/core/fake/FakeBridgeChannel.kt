@@ -119,8 +119,8 @@ class FakeBridgeChannel(
         }
         val reply = device.handle(line)
         val result = deliver(reply, ReplyRule.forCommand(line, kind), timeout)
-        // 대용량 읽기와 `agv` 통과(조종 10 Hz)는 원문 로그에 싣지 않는다
-        if (result.text.isNotEmpty() && !BridgeCommands.isBulkRead(line) && !line.startsWith("agv ")) rawFlow.emit(result.text)
+        // 대용량 읽기와 `agv J` 통과(조종 10 Hz)는 원문 로그에 싣지 않는다
+        if (result.text.isNotEmpty() && !BridgeCommands.isBulkRead(line)) rawFlow.emit(result.text)
         if (result.end == ReplyEnd.Timeout) throw BridgeChannelException.Timeout(redacted)
         if (result.end == ReplyEnd.Closed) {
             dropLink()

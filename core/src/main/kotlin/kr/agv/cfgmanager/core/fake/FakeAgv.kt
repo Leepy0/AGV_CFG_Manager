@@ -133,7 +133,7 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         val base = (abs(remoteL) + abs(remoteR)) * values[P_JSP] * 10 / 200
         val clearing = remoteFlags and 1 != 0 && clearStart >= 0 && now - clearStart < CLEAR_MS
         return when {
-            blocked && clearing -> Eval(JoyState.ObstacleClear, 0, base / 2)
+            clearing -> Eval(JoyState.ObstacleClear, 0, base / 2) // 코어: 해제 중(rel > 0)이면 막힘과 무관하게 `O`
             blocked -> Eval(JoyState.Blocked, 0, 0)
             else -> Eval(JoyState.Run, 0, base)
         }

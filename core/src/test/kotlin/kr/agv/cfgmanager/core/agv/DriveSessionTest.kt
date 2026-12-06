@@ -33,6 +33,10 @@ class DriveSessionTest {
     private class AgvChannel(val agv: FakeAgv, val now: () -> Long) : IBridgeChannel {
         val sent = mutableListOf<Pair<Long, String>>()
         var linked = true
+        /** 다음 한 교환만 이만큼 늦게 메인보드에 닿는다 (ms). */
+        var lagOnce = 0L
+        val fastLog = mutableListOf<Boolean>()
+        override fun setFastLink(on: Boolean) { fastLog += on }
         override val kind = ChannelKind.Fake
         override val state: StateFlow<ChannelState> = MutableStateFlow(ChannelState.Disconnected)
         override val raw: SharedFlow<String> = MutableSharedFlow()
@@ -41,6 +45,8 @@ class DriveSessionTest {
             if (!linked) throw BridgeChannelException.Disconnected()
             val body = line.removePrefix("agv ")
             sent += now() to body
+            val lag = lagOnce.also { lagOnce = 0 }
+            if (lag > 0) delay(lag)
             val answer = agv.handle(body) ?: run { delay(100); return "E timeout\n>\n" }
             return "R $answer\n>\n"
         }
@@ -104,7 +110,7 @@ class DriveSessionTest {
         rig.session.setTarget(40, 40)
         advanceTimeBy(150)
         val at = testScheduler.currentTime
-        rig.session.setTarget(0, 0)
+        rig.session.release()
         runCurrent()
         val last = rig.joys.last()
         assertEquals(at, last.first)
@@ -153,7 +159,7 @@ class DriveSessionTest {
         assertEquals("SSS", after.take(3).joinToString("") { it.second[5].toString() })
         assertTrue(after.drop(3).all { it.second[5] == 'D' && rig.wheels(it.second) == "+000+000" })
         assertFalse(rig.session.state.value.stopping)
-        rig.session.setTarget(0, 0)
+        rig.session.release()
         rig.session.setTarget(60, 60)
         advanceTimeBy(200)
         assertEquals("+060+060", rig.wheels(rig.joys.last().second))
@@ -304,6 +310,116 @@ class DriveSessionTest {
         rig.start()
         runCurrent()
         assertEquals(DrivePhase.Confirm, rig.phase)
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `불감대 0,0 은 정지 래치 유지, 손 뗌 뒤 해제`() = runTest {
+        val rig = Rig(this).entered()
+        rig.session.setTarget(50, 50)
+        advanceTimeBy(250)
+        rig.session.stop()
+        advanceTimeBy(400)
+        rig.session.setTarget(0, 0) // 손 안 떼고 중앙 불감대 통과
+        rig.session.setTarget(-40, -40)
+        advanceTimeBy(200)
+        assertEquals("+000+000", rig.wheels(rig.joys.last().second))
+        rig.session.release()
+        rig.session.setTarget(-40, -40)
+        advanceTimeBy(200)
+        assertEquals("-040-040", rig.wheels(rig.joys.last().second))
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `손 없이 정지 뒤 첫 조작 반영`() = runTest {
+        val rig = Rig(this).entered()
+        advanceTimeBy(250)
+        rig.session.stop()
+        advanceTimeBy(400)
+        rig.session.setTarget(50, 50)
+        advanceTimeBy(200)
+        assertEquals("+050+050", rig.wheels(rig.joys.last().second))
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `진입 전 정지는 무시, 진입 뒤 S 없이 조작 반영`() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        runCurrent()
+        rig.session.stop()
+        runCurrent()
+        assertFalse(rig.session.state.value.stopping)
+        rig.session.enter()
+        runCurrent()
+        rig.session.setTarget(30, 30)
+        advanceTimeBy(200)
+        assertFalse('S' in rig.subs)
+        assertEquals("+030+030", rig.wheels(rig.joys.last().second))
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `DSP 가 해제를 취소하면 앱도 해제 내림`() = runTest {
+        val rig = Rig(this).entered()
+        rig.session.setTarget(50, 50)
+        rig.session.requestObstacleOff(true)
+        advanceTimeBy(300)
+        assertEquals(JoyState.ObstacleClear, rig.session.state.value.reply?.state)
+        rig.channel.lagOnce = 350 // 왕복 한 번 지연 → DSP 데드맨이 해제 취소
+        advanceTimeBy(1_000)
+        assertFalse(rig.session.state.value.obstacleOff)
+        assertTrue(rig.joys.takeLast(3).all { rig.flags(it.second) == '0' })
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `연결 우선순위 - 시작 HIGH, 끝 BALANCED`() = runTest {
+        val rig = Rig(this).entered()
+        assertEquals(listOf(true), rig.channel.fastLog)
+        rig.job.cancel()
+        advanceUntilIdle()
+        assertEquals(listOf(true, false), rig.channel.fastLog)
+    }
+
+    @Test
+    fun `run 전 닫기 요청도 유지 - run 바로 끝`() = runTest {
+        val rig = Rig(this)
+        rig.session.exit()
+        rig.start()
+        advanceUntilIdle()
+        assertTrue(rig.job.isCompleted)
+        assertEquals(DrivePhase.Closed, rig.phase)
+        assertEquals("", rig.subs)
+    }
+
+    @Test
+    fun `식별 I 는 읽기보다 먼저, 다시 연결 팝업마다 다시`() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        runCurrent()
+        assertTrue(rig.channel.sent.first().second.let { it[0] == 'J' && it[5] == 'I' })
+        rig.agv.running = true
+        rig.session.enter()
+        runCurrent()
+        assertEquals(DrivePhase.Refused("주행 중"), rig.phase)
+        rig.session.identify()
+        runCurrent()
+        assertEquals("IEI", rig.subs)
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `깨움 송신 연타는 최소 간격으로 제한`() = runTest {
+        val rig = Rig(this).entered()
+        val before = rig.joys.size
+        repeat(100) {
+            rig.session.setTarget(50, 50)
+            rig.session.release()
+            advanceTimeBy(10)
+        }
+        assertTrue(rig.joys.size - before <= 35, "1 s 에 ${rig.joys.size - before} 프레임")
         rig.job.cancel()
     }
 }

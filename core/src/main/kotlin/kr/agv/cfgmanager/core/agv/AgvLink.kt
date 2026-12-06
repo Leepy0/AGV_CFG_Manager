@@ -61,6 +61,9 @@ class AgvLink(
         }
     }
 
+    /** 조종 중 연결 우선순위 (BLE 만). */
+    fun fastLink(on: Boolean) = channel.setFastLink(on)
+
     private fun nextId(): Char = AgvFrame.nextMsgId(msgId).also { msgId = it }
 
     private suspend fun <T> exchange(body: String, timeout: Duration, parse: (String) -> T?): LinkResult<T> {

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +39,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * 원형 스틱 패드. 끌면 [onMove] (x 오른쪽 +, y 앞 +, 각 -1~1), 놓으면 중앙 · (0, 0).
+ * 원형 스틱 패드. 끌면 [onMove] (x 오른쪽 +, y 앞 +, 각 -1~1), 놓으면 중앙 · [onRelease].
+ * 끌기 중 패드가 사라져도(비활성 · 모드 전환 · 화면 이탈) [onRelease].
  * 첫 손가락만 따른다 (다중 터치 무시). [enabled] 가 아니면 손잡이 대신 [overlay].
  * [alert] 이면 테두리 경고색 (장애물 해제 중).
  */
@@ -47,16 +49,19 @@ fun JoystickPad(
     enabled: Boolean,
     alert: Boolean,
     onMove: (x: Double, y: Double) -> Unit,
+    onRelease: () -> Unit,
     modifier: Modifier = Modifier,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val move by rememberUpdatedState(onMove)
+    val release by rememberUpdatedState(onRelease)
     var knob by remember { mutableStateOf(Offset.Zero) }
     val reach = with(LocalDensity.current) { ((AgvDriveSizes.Pad - AgvDriveSizes.Knob) / 2).toPx() }
     PadBase(alert = alert, modifier = modifier) {
         Arrows(enabled)
         if (enabled) {
+            DisposableEffect(Unit) { onDispose { release() } }
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -81,7 +86,7 @@ fun JoystickPad(
                                 c.consume()
                             }
                             knob = Offset.Zero
-                            move(0.0, 0.0)
+                            release()
                         }
                     },
             )
