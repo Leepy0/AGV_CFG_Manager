@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kr.agv.cfgmanager.agv.AgvController
 import kr.agv.cfgmanager.apply.ApplyRunner
 import kr.agv.cfgmanager.apply.FactoryResetRunner
 import kr.agv.cfgmanager.batch.BatchController
@@ -20,6 +21,11 @@ import kr.agv.cfgmanager.prefill.FormPrefill
 import kr.agv.cfgmanager.ble.BleBoardSource
 import kr.agv.cfgmanager.ble.BlePreflightProbe
 import kr.agv.cfgmanager.ble.BleScanner
+import kr.agv.cfgmanager.core.agv.AgvLink
+import kr.agv.cfgmanager.core.agv.LinkFailure
+import kr.agv.cfgmanager.core.agv.LinkResult
+import kr.agv.cfgmanager.core.bridge.BridgeChannelException
+import kr.agv.cfgmanager.core.bridge.IBridgeChannel
 import kr.agv.cfgmanager.core.update.BuildInfo
 import kr.agv.cfgmanager.core.update.UpdateChecker
 import kr.agv.cfgmanager.core.update.UpdateController
@@ -143,6 +149,33 @@ class AppContainer(context: Context) {
         cacheDir = appContext.cacheDir,
         scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate),
         journal = { log.info("원본", it) },
+    )
+
+    private var agvLink: Pair<IBridgeChannel, AgvLink>? = null
+
+    /**
+     * 차량 상태 · 스위치 (F3). 명령은 세션 독점 구간에서 하나씩 보낸다 (BLE 호출은 메인 스레드).
+     * 작업 중(적용 · 초기화 · 원본 받기)이면 보내지 않고 `Busy` 로 돌려준다.
+     */
+    val vehicle = AgvController(
+        scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate),
+        exchange = { req ->
+            if (session.busy) {
+                LinkResult.Fail(LinkFailure.Busy)
+            } else {
+                try {
+                    session.withExclusive { channel ->
+                        val agv = session.state.value.snapshot?.config?.agv ?: 1
+                        val link = agvLink?.takeIf { it.first === channel }?.second
+                            ?: AgvLink(channel, agv).also { agvLink = channel to it }
+                        link.agvId = agv
+                        link.mgmt(req)
+                    }
+                } catch (e: BridgeChannelException) {
+                    LinkResult.Fail(LinkFailure.Channel(e))
+                }
+            }
+        },
     )
 
     /** 연속 세팅 상태 (앱 수명 동안 유지). */

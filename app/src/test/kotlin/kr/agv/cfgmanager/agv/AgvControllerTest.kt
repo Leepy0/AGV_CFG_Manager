@@ -1,0 +1,122 @@
+package kr.agv.cfgmanager.agv
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kr.agv.cfgmanager.core.agv.LinkFailure
+import kr.agv.cfgmanager.core.agv.LinkResult
+import kr.agv.cfgmanager.core.agv.MgmtCodec
+import kr.agv.cfgmanager.core.agv.MgmtReply
+import kr.agv.cfgmanager.core.agv.MgmtRequest
+import kr.agv.cfgmanager.core.fake.FakeAgv
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AgvControllerTest {
+
+    private val bad = LinkResult.Fail(LinkFailure.DspTimeout)
+
+    private fun TestScope.rig(
+        reply: (MgmtRequest) -> LinkResult<MgmtReply>,
+        sent: MutableList<MgmtRequest> = mutableListOf(),
+    ) = AgvController(
+        scope = backgroundScope,
+        exchange = { sent += it; reply(it) },
+        clock = { testScheduler.currentTime },
+    )
+
+    private fun st(err: Int = 0) = MgmtReply.Status(0, 0, 0, 0, 30, err, 0, 0, 1, 0, 256, 80, 0, listOf(1, 0, 0, 0))
+
+    @Test
+    fun `화면 표시 중만 1초 주기 폴링`() = runTest {
+        val sent = mutableListOf<MgmtRequest>()
+        val c = rig({ LinkResult.Ok(st()) }, sent)
+        runCurrent()
+        assertTrue(sent.isEmpty(), "표시 전에는 폴링 없음")
+        c.setVisible(true)
+        runCurrent()
+        assertEquals(1, sent.size)
+        advanceTimeBy(2_500)
+        assertEquals(3, sent.size)
+        assertNotNull(c.state.value.status)
+        c.setVisible(false)
+        advanceTimeBy(5_000)
+        assertEquals(3, sent.size, "숨기면 멈춤")
+    }
+
+    @Test
+    fun `응답 없음 2회 연속이면 끊김 그 뒤 성공하면 복귀`() = runTest {
+        var ok = true
+        val c = rig({ if (ok) LinkResult.Ok(st()) else bad })
+        c.setVisible(true)
+        runCurrent()
+        assertFalse(c.state.value.lost)
+        ok = false
+        advanceTimeBy(1_001)
+        assertFalse(c.state.value.lost, "1회는 아직")
+        advanceTimeBy(1_001)
+        assertTrue(c.state.value.lost)
+        assertNotNull(c.state.value.status, "마지막 값은 남김")
+        ok = true
+        advanceTimeBy(1_001)
+        assertFalse(c.state.value.lost)
+    }
+
+    @Test
+    fun `스위치 송신 뒤 바로 상태 갱신`() = runTest {
+        val sent = mutableListOf<MgmtRequest>()
+        val c = rig({ if (it is MgmtRequest.Switch) LinkResult.Ok(MgmtReply.Result("SW", 0)) else LinkResult.Ok(st()) }, sent)
+        c.setVisible(true)
+        runCurrent()
+        c.start()
+        runCurrent()
+        assertEquals(listOf<MgmtRequest>(MgmtRequest.Status, MgmtRequest.Switch(1), MgmtRequest.Status), sent)
+        assertNull(c.state.value.notice)
+        c.stop(); c.clearError()
+        runCurrent()
+        assertEquals(setOf(2, 3), sent.filterIsInstance<MgmtRequest.Switch>().map { it.which }.drop(1).toSet())
+    }
+
+    @Test
+    fun `거부는 사유 단어로 알림`() = runTest {
+        val c = rig({ if (it is MgmtRequest.Switch) LinkResult.Ok(MgmtReply.Ng("SW", 1)) else LinkResult.Ok(st()) })
+        c.setVisible(true)
+        runCurrent()
+        c.start()
+        runCurrent()
+        assertEquals("주행 중", c.state.value.notice)
+        c.setVisible(false); c.setVisible(true)
+        assertNull(c.state.value.notice, "다시 들어오면 지움")
+    }
+
+    @Test
+    fun `응답 없음은 알림`() = runTest {
+        val c = rig({ bad })
+        c.stop()
+        runCurrent()
+        assertEquals("응답 없음", c.state.value.notice)
+    }
+
+    @Test
+    fun `가짜 장치와 왕복 오류 해제`() = runTest {
+        val agv = FakeAgv({ testScheduler.currentTime }, 7)
+        agv.errorCode = 257
+        val c = AgvController(backgroundScope, { req ->
+            val body = agv.handle(req.encode(7, '1'))!!
+            LinkResult.Ok(MgmtReply.from(MgmtCodec.decode(body)!!)!!)
+        }, { testScheduler.currentTime })
+        c.setVisible(true)
+        advanceTimeBy(500)
+        assertEquals(257, c.state.value.status?.systemErr)
+        c.clearError()
+        advanceTimeBy(500)
+        assertEquals(0, c.state.value.status?.systemErr)
+    }
+}
