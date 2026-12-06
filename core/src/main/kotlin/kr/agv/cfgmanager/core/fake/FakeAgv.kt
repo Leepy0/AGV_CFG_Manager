@@ -13,8 +13,9 @@ import kotlin.math.min
  * 가짜 메인보드 (계획서 F2). 브리지 `agv` 통과 줄의 본문(STX · ETX 제외)을 받아 `J` · `M` 응답 본문을 돌려준다.
  * 응답 없음(null)은 브리지가 `E timeout` 으로 바꾼다. 시간은 [clock](ms) 만 쓰고, 호출 때마다 앞당겨 계산한다.
  *
- * 파라미터 표는 코어 `s_view[]` · `s_limit[]` · `s_menu[]` 사본 (램프 91~93 제외, [imageKind] 1 이면 TST 포함).
- * 주입 손잡이: [obstacleFront] [obstacleBack] [estop] [stopSwitch] [running] [errorCode] [agvSupported] [dropReply].
+ * 파라미터 표는 코어 `s_view[]` · `s_limit[]` · `s_menu[]` 사본 ([imageKind] 1 이면 TST 포함, 램프 91~93 은 LO 켜졌을 때만 묶음 4 에 나옴).
+ * 주입 손잡이: [obstacleFront] [obstacleBack] [estop] [stopSwitch] [running] [errorCode] [agvSupported] [dropReply]
+ * [activeStep] [stationQueue] [stopCm] [profileEmpty].
  */
 class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
 
@@ -26,6 +27,18 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
     /** 자동 주행 중 (시작 스위치로도 켜진다). */
     var running = false
     var sequenceActive = false
+
+    /** `ST` 스텝: 시퀀스 중에만 나감 (코어 `seq_active_step`). */
+    var activeStep = 0
+
+    /** 스테이션 큐. `ST` 에는 첫 칸만, 비면 0. */
+    var stationQueue: List<Int> = emptyList()
+
+    /** 정지 중 남은 거리 (cm). */
+    var stopCm = 0
+
+    /** 프로파일 비어 있음 (`ST` 플래그 0x80). */
+    var profileEmpty = false
     var errorCode = 0
 
     /** false 면 `J` · `M` 을 모르는 구버전: 응답 없음. */
@@ -174,12 +187,12 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
 
     /** 0 = 진입 가능, 아니면 `J` 사유 (계획서 4.9절 진입 조건). */
     private fun enterReason(): Int = when {
-        values[P_CML] != 1 -> 5
         remoteOn -> 0
-        running || speed > 0 || sequenceActive -> 1
+        values[P_CML] != 1 -> 5
         tuning || forced.isNotEmpty() -> 2
         estop || stopSwitch -> 6
         errorCode != 0 -> 8
+        running || speed > 0 || sequenceActive -> 1
         else -> 0
     }
 
@@ -249,11 +262,12 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
     private fun status(): List<Int> {
         val flags = (if (running || speed > 0) 1 else 0) or (if (speed > 0 && !running && !remoteOn) 2 else 0) or
             (if (sequenceActive) 4 else 0) or (if (estop) 8 else 0) or (if (obstacleFront) 0x10 else 0) or
-            (if (obstacleBack) 0x20 else 0) or (if (stopSwitch) 0x40 else 0)
+            (if (obstacleBack) 0x20 else 0) or (if (stopSwitch) 0x40 else 0) or (if (profileEmpty) 0x80 else 0)
         val tags = (recentTags + List(4) { 0 }).take(4)
-        return listOf(modeNow(), flags, 0) + word(speed) + listOf(values[P_DRS] and 0xFF) +
-            word(errorCode) + word(0) + word(0) + word(values[P_ST]) + word(recentTags.size) +
-            word(values[P_VT]) + listOf(values[P_CR]) + word(values[P_SL]) + tags.flatMap { word(it) }
+        val step = if (sequenceActive) activeStep.coerceIn(0, 255) else 0
+        return listOf(modeNow(), flags, step) + word(speed) + listOf(values[P_DRS] and 0xFF) +
+            word(errorCode) + word(0) + word(0) + word(stationQueue.firstOrNull() ?: 0) + word(0) + // 태그 수는 0 고정(출처 없음)
+            word(values[P_VT]) + listOf(values[P_CR]) + word(stopCm) + tags.flatMap { word(it) }
     }
 
     /** 0 자동 · 3 원격 · 4 튜닝 · 5 IO 시험 (수동 모드는 흉내 내지 않음). */
@@ -270,10 +284,10 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
     }
 
     private fun menu(g: Int): List<Int> = when (g) {
+        4 -> listOf(36, 41, 33, 37, 31, 5, 45, 40, 6, 9, 10, 27) + (if (values[P_LO] != 0) LAMPS else emptyList())
         1 -> (if (imageKind == 1) listOf(P_TST) else emptyList()) + listOf(1, 2, 3, 54, 55, 12, 13, 11, 56, 57, 28)
         2 -> listOf(19, 35, 14, 8, 7, 32, 58, 50, 17, 34, 53, 44, 60)
         3 -> listOf(25, 22, 24, 23, 26, 20, 21, 52)
-        4 -> listOf(36, 41, 33, 37, 31, 5, 45, 40, 6, 9, 10, 27)
         else -> listOf(48, 49, 47, 46, 4, 43, 39)
     }
 
@@ -319,8 +333,8 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
     private fun force(output: Int, value: Int, hold: Int, now: Long): Int = when {
         values[P_CML] != 1 -> NG_LINK
         running || remoteOn || speed > 0 || tuning -> NG_RUNNING
-        output !in 0..24 && output != MgmtRequest.MELODY -> NG_ARG
         output in AMP_OUTPUTS -> NG_SAFETY
+        output !in 0..24 && output != MgmtRequest.MELODY -> NG_ARG
         hold > 100 -> NG_ARG
         else -> {
             forced[output] = Force(value, now + (if (hold == 0) DEFAULT_FORCE_MS else hold * 100L))
@@ -394,8 +408,8 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         private const val RAMP_UP = 0.5
         private const val RAMP_DOWN = 1.0
 
-        /** 앰프 출력 번호 (거부 대상). 코어 `io.h` 확인 전 추정. */
-        private val AMP_OUTPUTS = setOf(23, 24)
+        /** 앰프 출력 `OUT_AMP_*` 32~39 (코어 `io.h`): 시험 대상 아님. */
+        private val AMP_OUTPUTS = 32..39
 
         private const val NG_RUNNING = 1
         private const val NG_MODE = 2
@@ -408,16 +422,16 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         const val P_DRS = 1
         const val P_OBS = 8
         const val P_JSP = 11
-        const val P_ST = 15
-        const val P_SL = 19
         const val P_ID = 25
         const val P_CML = 31
+        const val P_LO = 27
         const val P_INT = 46
         const val P_V = 47
         const val P_VT = 48
         const val P_CR = 49
         const val P_TST = 59
-        private const val PARAM_MAX = 60
+        private const val PARAM_MAX = 93
+        private val LAMPS = listOf(91, 92, 93)
 
         /** 숨김 3개 (`s_menu[]` 뒤쪽): ATD · SR · L. */
         private val HIDDEN = setOf(4, 43, 39)
@@ -440,6 +454,7 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
             s(50, "GD ", 3, 100, 999, 250); s(51, "OPT", 2, 0, 63); s(52, "FF ", 3, 0, 999); s(53, "ES ", 2, 0, 99)
             s(54, "EDS", 2, 0, 60); s(55, "ETN", 2, 0, 25); s(56, "EAC", 2, 0, 60); s(57, "EDC", 2, 0, 60)
             s(58, "LDS", 0, 0, 1); s(59, "TST", 2, 0, 12); s(60, "AD ", 3, 0, 999)
+            for ((i, n) in LAMPS.zip(listOf("G  ", "R  ", "Y  "))) s(i, n, 2, 0, 36)  // 램프 확장: 이름 첫 글자만
         }
     }
 }

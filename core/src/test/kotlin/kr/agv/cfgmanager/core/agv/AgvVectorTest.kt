@@ -108,6 +108,16 @@ class AgvVectorTest {
     }
 
     @Test
+    fun `와일드카드 ID 요청 응답 벡터와 ID 외 거부`() {
+        assertEquals(v("M_ID_WILD").body, MgmtRequest.Id.encode(AgvFrame.WILDCARD_AGV, '1'))
+        assertEquals(MgmtFrame('1', AgvFrame.WILDCARD_AGV, "ID", emptyList()), MgmtCodec.decode(v("M_ID_WILD").body))
+        val rsp = checkNotNull(MgmtCodec.decode(v("M_Id_07").body))
+        assertEquals(MgmtFrame('1', 7, "Id", listOf(0, 68, 1, 1, 0, 0, 0x8F, 0, 16, 7)), rsp)
+        assertFailsWith<IllegalArgumentException> { MgmtRequest.Status.encode(AgvFrame.WILDCARD_AGV, '1') }
+        assertFailsWith<IllegalArgumentException> { MgmtRequest.ParamRead(1, 1).encode(AgvFrame.WILDCARD_AGV, '1') }
+    }
+
+    @Test
     fun `M 응답 디코드가 벡터와 같다`() {
         val pr = checkNotNull(MgmtCodec.decode(v("M_Pr_30").body))
         assertEquals(MgmtFrame('1', 7, "Pr", listOf(0x00, 0x1E)), pr)

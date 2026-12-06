@@ -16,6 +16,7 @@ object MgmtCodec {
         require(AgvFrame.isMsgId(msgId)) { "MsgID 아님: $msgId" }
         require(cmd.length == 2 && cmd.all { it.code in 0x21..0x7E }) { "CMD 형식 아님: $cmd" }
         require(payload.size <= PAYLOAD_MAX && payload.all { it in 0..255 }) { "페이로드 범위 밖" }
+        require(agvId != AgvFrame.WILDCARD_AGV || cmd == "ID") { "와일드카드는 ID 만: $cmd" }
         val head = "M0$msgId${AgvFrame.agv2(agvId)}$cmd${AgvFrame.hex(payload.size, 2)}" +
             payload.joinToString("") { AgvFrame.hex(it, 2) }
         val withCrc = "$head${AgvFrame.hex(AgvFrame.crc16(head), 4)} "
