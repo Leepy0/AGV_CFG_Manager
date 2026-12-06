@@ -76,3 +76,13 @@ LANG=C.UTF-8 LC_ALL=C.UTF-8 ./gradlew :core:test :app:testDebugUnitTest :app:ass
 - 브랜치 `feat/field-tool`: F1\~F7 병합 후 F8(차량 탭 연결 · 기능 감지 · 문서 · 버전 1.3.0).
 - 코어 `feat/aft-remote` v0.69.0 · 브리지 `feat/agv-passthrough` 0.10.0 기준. 릴리스 · 태그 · 푸시는 사용자 승인 뒤.
 - 시험: JVM(`:core:test` `:app:testDebugUnitTest`)만. 에뮬레이터 · 실기 · 화면 캡처 미확인 (계획서 8장 V1 · V2, 계획서 10.4절 18\~24).
+
+## 2026-12-06 F8 통합 검토 수정
+
+- 송신 길 분리: 짧은 교환 `BridgeSession.exchange` (잠금만) · `MgmtPort` (채널당 링크 하나). 폴링 중 정지 누락 해결, 긴 작업 중에도 정지는 대기 후 송신
+- 차량 탭 `ID`: 작업 중 = `작업 중` 표시 · 자동 재확인, 짝 불일치 한 번 더, 무응답 = 와일드카드 호기 탐색 (FT-37)
+- 채널 `LateReplyGuard`: 취소 · 시간 초과 뒤 늦은 응답 버림 (BLE · USB)
+- 조종: 원격 밖 정지 = `M SW 2`, 끊김 · 닫힘 정지 비활성, 닫기 경합 수정
+- 튜닝: 상단 뒤로 = 재부팅 팝업, `TK` NG 모드 → `TA` 재송신, 폴링 화면 수명 따름, 팝업 문구 계획 4.10 표
+- 기능 메뉴 `재부팅`, 보드 바뀌면 이전 상태 지움, 실패 단어 공용 표 (`AgvErrors.linkFailure`), 파라미터 `모드` 구분
+- 시험: core 430 · app 219 통과. 화면 캡처 투어에 차량 탭 · 기능 화면 단계 추가 (컴파일만, 에뮬레이터 미실행)
