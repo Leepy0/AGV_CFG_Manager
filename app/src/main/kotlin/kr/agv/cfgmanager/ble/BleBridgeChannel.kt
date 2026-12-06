@@ -125,6 +125,12 @@ class BleBridgeChannel(
         text
     }
 
+    /** 조종 중 HIGH · 끝나면 BALANCED (계획서 4.8). 결과 무시: 실패해도 조종은 그대로. */
+    override fun setFastLink(on: Boolean) {
+        val priority = if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED
+        runCatching { gatt?.requestConnectionPriority(priority) }
+    }
+
     override suspend fun disconnect() {
         closedByUs = true
         closeLink()

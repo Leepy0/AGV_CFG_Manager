@@ -49,4 +49,7 @@ interface IBridgeChannel {
     suspend fun waitReady(timeout: Duration): Boolean
 
     suspend fun disconnect()
+
+    /** 조종 중 짧은 연결 간격 요청 (BLE 만, 계획서 4.8). true = HIGH, false = BALANCED. */
+    fun setFastLink(on: Boolean) = Unit
 }

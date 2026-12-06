@@ -98,6 +98,18 @@ object AgvQrColors {
     val Foreground = Color(0xFF000000)
 }
 
+/** 조종 화면 크기 (계획서 F6). */
+object AgvDriveSizes {
+    /** 스틱 · 버튼 패드 바탕 지름. */
+    val Pad = 280.dp
+    val Knob = 96.dp
+    val PadButton = 88.dp
+    val GuideCell = 32.dp
+    val GuideGap = 2.dp
+    /** 장애물 해제 중 화면 테두리. */
+    val AlertBorder = 4.dp
+}
+
 /** 로그 · 명령 · 숫자 열용 고정폭 글자. 크기는 Caption 단계에 맞춘다. */
 val AgvMonoText: TextStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
