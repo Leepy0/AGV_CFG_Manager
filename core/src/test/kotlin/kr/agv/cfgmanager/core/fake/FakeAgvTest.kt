@@ -9,13 +9,16 @@ import kr.agv.cfgmanager.core.agv.JoyState
 import kr.agv.cfgmanager.core.agv.JoySub
 import kr.agv.cfgmanager.core.agv.LinkFailure
 import kr.agv.cfgmanager.core.agv.LinkResult
+import kr.agv.cfgmanager.core.agv.MgmtCodec
 import kr.agv.cfgmanager.core.agv.MgmtReply
 import kr.agv.cfgmanager.core.agv.MgmtRequest
 import kr.agv.cfgmanager.core.bridge.BridgeCommands
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -176,8 +179,10 @@ class FakeAgvTest {
         val id = assertIs<MgmtReply.Id>((any.mgmt(MgmtRequest.Id) as LinkResult.Ok).value)
         assertEquals(7, id.agvId)
         assertEquals(1, id.specVersion)
-        val st = any.mgmt(MgmtRequest.Status)
-        assertEquals(LinkFailure.DspTimeout, assertIs<LinkResult.Fail>(st).failure)
+        assertFailsWith<IllegalArgumentException> { any.mgmt(MgmtRequest.Status) }   // 인코더가 ID 외 와일드카드를 막음
+        val head = "M02**ST00"   // 손으로 만든 ST 와일드카드: 가짜 보드는 무응답
+        val crc = head + AgvFrame.hex(AgvFrame.crc16(head), 4) + " "
+        assertNull(rig.agv.handle(crc + AgvFrame.bcc(crc)))
         assertEquals(1, rig.ask<MgmtReply.Id>(MgmtRequest.Id).imageKind)
     }
 
@@ -259,6 +264,35 @@ class FakeAgvTest {
     }
 
     @Test
+    fun `ST 스텝 스테이션 태그 수 정지 거리는 코어 규칙`() = runTest {
+        val rig = Rig().ready()
+        rig.agv.activeStep = 9
+        rig.agv.stationQueue = listOf(12, 13)
+        rig.agv.stopCm = 40
+        var st = rig.ask<MgmtReply.Status>(MgmtRequest.Status)
+        assertEquals(0, st.step, "시퀀스 밖은 0")
+        rig.agv.sequenceActive = true
+        st = rig.ask<MgmtReply.Status>(MgmtRequest.Status)
+        assertEquals(9, st.step)
+        assertEquals(12, st.station)
+        assertEquals(0, st.tagCount)
+        assertEquals(40, st.stopCm)
+        assertEquals(4, st.flags and 4)
+        rig.agv.profileEmpty = true
+        assertEquals(0x80, rig.ask<MgmtReply.Status>(MgmtRequest.Status).flags and 0x80)
+    }
+
+    @Test
+    fun `램프 91 93 은 LO 켜졌을 때만 묶음 4 에 나오고 PI 는 이름 G R Y`() = runTest {
+        val rig = Rig().ready()
+        assertEquals(12, rig.ask<MgmtReply.Groups>(MgmtRequest.Groups(4, true)).numbers.size)
+        rig.agv.setParam(FakeAgv.P_LO, 1)
+        assertEquals(listOf(91, 92, 93), rig.ask<MgmtReply.Groups>(MgmtRequest.Groups(4, false)).numbers.takeLast(3))
+        assertEquals(MgmtReply.ParamInfo("R  ", 2, 0, 36, 0, 0, 0), rig.ask<MgmtReply.ParamInfo>(MgmtRequest.ParamInfo(92)))
+        assertEquals("Y  ", rig.ask<MgmtReply.ParamInfo>(MgmtRequest.ParamInfo(93)).name)
+    }
+
+    @Test
     fun `IO 마스크 출력 시험은 정지 대기에서만 10초 뒤 자동 해제`() = runTest {
         val rig = Rig().ready()
         rig.agv.estop = true
@@ -280,7 +314,10 @@ class FakeAgvTest {
     @Test
     fun `OF 거부 - 주행 중 앰프 출력 범위 밖, OC 전부 해제, 시험 중 시작 금지`() = runTest {
         val rig = Rig().ready()
-        assertEquals(6, rig.ng(MgmtRequest.OutputForce(23, 1, 10)))
+        val amp = MgmtCodec.encode(7, '1', "OF", listOf(32, 1, 10))   // OUT_AMP_L_RESET: 요청 객체는 0~24 만 만든다
+        assertEquals(listOf('O'.code, 'F'.code, 6), MgmtCodec.decode(checkNotNull(rig.agv.handle(amp)))?.payload)
+        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(23, 1, 10)))   // 브레이크 1 은 시험 대상
+        rig.mgmt(MgmtRequest.OutputClear())
         assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(MgmtRequest.MELODY, 3, 10)))
         assertEquals(3, rig.ask<MgmtReply.Io>(MgmtRequest.Io).melody)
         assertEquals(2, rig.ng(MgmtRequest.Switch(MgmtRequest.START)))
