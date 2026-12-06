@@ -155,4 +155,78 @@ class AgvControllerTest {
         advanceTimeBy(500)
         assertEquals(0, c.state.value.status?.systemErr)
     }
+
+    @Test
+    fun `ID 작업 중이면 작업 중 표시 - 끝나면 스스로 통과`() = runTest {
+        var core: LinkResult<MgmtReply> = LinkResult.Fail(LinkFailure.Busy)
+        val c = AgvController(backgroundScope, { if (it == MgmtRequest.Id) core else LinkResult.Ok(st()) }, { testScheduler.currentTime })
+        c.setVisible(true)
+        advanceTimeBy(2_500)
+        assertEquals(CoreGate.Busy, c.state.value.gate, "응답 없음 아님")
+        core = LinkResult.Ok(id())
+        advanceTimeBy(1_001)
+        assertEquals(CoreGate.Ok("0.69.0"), c.state.value.gate)
+    }
+
+    @Test
+    fun `ID 짝 안 맞는 응답은 한 번 더 묻기`() = runTest {
+        val replies = ArrayDeque<LinkResult<MgmtReply>>(listOf(LinkResult.Fail(LinkFailure.BadReply("R 늦은 응답")), LinkResult.Ok(id())))
+        val c = AgvController(backgroundScope, { if (it == MgmtRequest.Id) replies.removeFirst() else LinkResult.Ok(st()) }, { testScheduler.currentTime })
+        c.setVisible(true)
+        runCurrent()
+        assertEquals(CoreGate.Ok("0.69.0"), c.state.value.gate)
+    }
+
+    @Test
+    fun `ID 응답 없음이면 호기 탐색 뒤 다시 묻기`() = runTest {
+        var agv = 3
+        var probes = 0
+        val c = AgvController(
+            backgroundScope,
+            { if (it == MgmtRequest.Id && agv == 7) LinkResult.Ok(id()) else if (it == MgmtRequest.Id) bad else LinkResult.Ok(st()) },
+            { testScheduler.currentTime },
+            probeAgv = { probes++; agv = 7; 7 },
+        )
+        c.setVisible(true)
+        advanceTimeBy(100)
+        assertEquals(CoreGate.Ok("0.69.0"), c.state.value.gate)
+        assertEquals(1, probes)
+    }
+
+    @Test
+    fun `호기 탐색도 실패하면 응답 없음`() = runTest {
+        val c = AgvController(backgroundScope, { bad }, { testScheduler.currentTime }, probeAgv = { null })
+        c.setVisible(true)
+        advanceTimeBy(100)
+        assertEquals(CoreGate.NoReply, c.state.value.gate)
+    }
+
+    @Test
+    fun `재부팅 송신`() = runTest {
+        val sent = mutableListOf<MgmtRequest>()
+        val c = rig({ if (it == MgmtRequest.Reboot) LinkResult.Ok(MgmtReply.Result("RB", 0)) else LinkResult.Ok(st()) }, sent)
+        c.reboot()
+        runCurrent()
+        assertTrue(MgmtRequest.Reboot in sent)
+        assertNull(c.state.value.notice)
+    }
+
+    @Test
+    fun `다른 보드로 바뀌면 이전 상태 · 태그 지움`() = runTest {
+        var board = "A"
+        var ok = true
+        val c = AgvController(
+            backgroundScope, { if (it == MgmtRequest.Id) LinkResult.Ok(id()) else if (ok) LinkResult.Ok(st()) else bad },
+            { testScheduler.currentTime }, boardKey = { board },
+        )
+        c.setVisible(true)
+        runCurrent()
+        assertNotNull(c.state.value.status)
+        c.setVisible(false)
+        board = "B"; ok = false
+        c.setVisible(true)
+        runCurrent()
+        assertNull(c.state.value.status)
+        assertTrue(c.state.value.tags.isEmpty())
+    }
 }

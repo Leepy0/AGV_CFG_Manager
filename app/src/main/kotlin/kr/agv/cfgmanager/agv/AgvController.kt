@@ -43,12 +43,17 @@ class AgvController(
     private val exchange: suspend (MgmtRequest) -> LinkResult<MgmtReply>,
     private val clock: () -> Long = System::currentTimeMillis,
     private val pollMs: Long = 1000,
+    /** `M ID` 와일드카드로 실제 호기를 찾아 채택 (FT-37). 못 찾으면 null. */
+    private val probeAgv: suspend () -> Int? = { null },
+    /** 연결 보드 열쇠 (주소). 바뀌면 이전 차량 상태 · 태그를 지운다. */
+    private val boardKey: () -> Any? = { null },
 ) {
     private val flow = MutableStateFlow(VehicleState())
     val state: StateFlow<VehicleState> = flow.asStateFlow()
 
     private var job: Job? = null
     private var misses = 0
+    private var shownKey: Any? = null
 
     fun setVisible(visible: Boolean) {
         if (!visible) {
@@ -57,6 +62,11 @@ class AgvController(
             return
         }
         if (job?.isActive == true) return
+        val key = boardKey()
+        if (key != shownKey) {
+            shownKey = key
+            flow.update { VehicleState() }
+        }
         flow.update { it.copy(notice = null, gate = CoreGate.Checking) }
         misses = 0
         job = scope.launch {
@@ -77,20 +87,47 @@ class AgvController(
         setVisible(true)
     }
 
+    /**
+     * 코어 확인. 작업 중(원본 받기 · 굽기)이면 [CoreGate.Busy] 로 두고 [pollMs] 마다 다시,
+     * 짝 안 맞는 응답(앞 명령의 늦은 응답)은 한 번 더, 응답 없음은 호기 탐색 한 번 뒤 다시.
+     */
     private suspend fun identify(): CoreGate {
-        val id = (exchange(MgmtRequest.Id) as? LinkResult.Ok)?.value as? MgmtReply.Id
-        return if (id == null) CoreGate.NoReply else FeatureGate.core(id)
+        var badLeft = 1
+        var probed = false
+        while (true) {
+            when (val r = exchange(MgmtRequest.Id)) {
+                is LinkResult.Ok -> {
+                    val id = r.value as? MgmtReply.Id
+                    if (id != null) return FeatureGate.core(id)
+                    if (badLeft-- <= 0) return CoreGate.NoReply
+                }
+                is LinkResult.Fail -> when (r.failure) {
+                    LinkFailure.Busy -> {
+                        flow.update { it.copy(gate = CoreGate.Busy) }
+                        delay(pollMs)
+                    }
+                    is LinkFailure.BadReply -> if (badLeft-- <= 0) return CoreGate.NoReply
+                    else -> {
+                        if (probed || probeAgv() == null) return CoreGate.NoReply
+                        probed = true
+                    }
+                }
+            }
+        }
     }
 
-    fun start() = switch(MgmtRequest.START)
-    fun stop() = switch(MgmtRequest.STOP)
-    fun clearError() = switch(MgmtRequest.CLEAR_ERROR)
+    fun start() = send(MgmtRequest.Switch(MgmtRequest.START))
+    fun stop() = send(MgmtRequest.Switch(MgmtRequest.STOP))
+    fun clearError() = send(MgmtRequest.Switch(MgmtRequest.CLEAR_ERROR))
 
-    private fun switch(which: Int) {
+    /** 메인보드 재부팅 (`RB`, 기능 메뉴 · 확인 팝업 뒤). */
+    fun reboot() = send(MgmtRequest.Reboot)
+
+    private fun send(req: MgmtRequest) {
         scope.launch {
             flow.update { it.copy(busy = true, notice = null) }
-            val notice = when (val r = exchange(MgmtRequest.Switch(which))) {
-                is LinkResult.Fail -> failureText(r.failure)
+            val notice = when (val r = exchange(req)) {
+                is LinkResult.Fail -> AgvErrors.linkFailure(r.failure)
                 is LinkResult.Ok -> when (val v = r.value) {
                     is MgmtReply.Result -> if (v.code == 0) null else AgvErrors.ngReason(v.code)
                     is MgmtReply.Ng -> AgvErrors.ngReason(v.reason)
@@ -119,14 +156,6 @@ class AgvController(
                 rttMs = it.rttMs?.let { old -> (old * 3 + ms) / 4 } ?: ms,
             )
         }
-    }
-
-    private fun failureText(f: LinkFailure): String = when (f) {
-        LinkFailure.Busy -> "작업 중"
-        LinkFailure.Unsupported -> "미지원"
-        is LinkFailure.Rejected -> "거부"
-        is LinkFailure.BadReply -> "응답 오류"
-        else -> "응답 없음"
     }
 
     private companion object {

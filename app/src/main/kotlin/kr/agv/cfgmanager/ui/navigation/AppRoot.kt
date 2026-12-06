@@ -1,5 +1,6 @@
 package kr.agv.cfgmanager.ui.navigation
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
@@ -90,6 +91,8 @@ import kr.agv.cfgmanager.ui.work.WorkRoute
 @Composable
 fun AppRoot(container: AppContainer) {
     val navController = rememberNavController()
+    // 상단 바 뒤로도 시스템 뒤로와 같은 길: 화면별 뒤로 처리기(튜닝 재부팅 팝업 등)를 거친다
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val isTab = TopLevelDestination.entries.any { it.route == currentRoute }
     val sessionState by container.session.state.collectAsStateWithLifecycle()
@@ -219,7 +222,7 @@ fun AppRoot(container: AppContainer) {
                         CenterAlignedTopAppBar(
                             title = { Text(subScreenTitle(currentRoute), style = MaterialTheme.typography.titleMedium) },
                             navigationIcon = {
-                                IconButton(onClick = { navController.popBackStack() }) {
+                                IconButton(onClick = { backDispatcher?.onBackPressed() ?: navController.popBackStack() }) {
                                     Icon(
                                         Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                         contentDescription = "뒤로",

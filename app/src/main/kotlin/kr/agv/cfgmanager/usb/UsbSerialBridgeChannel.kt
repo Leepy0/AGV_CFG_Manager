@@ -29,6 +29,7 @@ import kr.agv.cfgmanager.core.bridge.IBridgeChannel
 import kr.agv.cfgmanager.core.bridge.ReplyEnd
 import kr.agv.cfgmanager.core.bridge.ReplyRule
 import kr.agv.cfgmanager.core.bridge.UsbConsole
+import kr.agv.cfgmanager.core.bridge.LateReplyGuard
 import kr.agv.cfgmanager.core.bridge.readReply
 import kr.agv.cfgmanager.core.util.Masking
 import kr.agv.cfgmanager.session.ConnectFailure
@@ -69,6 +70,7 @@ class UsbSerialBridgeChannel(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val commandLock = Mutex()
+    private val lateReplies = LateReplyGuard(ReplyRule.Prompt)
 
     @Volatile private var port: UsbSerialPort? = null
     @Volatile private var inbound: Channel<ByteArray> = Channel(Channel.UNLIMITED)
@@ -194,13 +196,15 @@ class UsbSerialBridgeChannel(
 
     private suspend fun sendLine(line: String, timeout: Duration): String {
         val queue = inbound
-        drain(queue)
-        write(line + "\n")
-        val reply = readReply(queue, ReplyRule.forCommand(line, kind), idleTimeout = idleTimeout, maxWait = timeout)
-        when (reply.end) {
-            ReplyEnd.Timeout -> throw BridgeChannelException.Timeout(Masking.redactLine(line))
-            ReplyEnd.Closed -> throw BridgeChannelException.Disconnected()
-            ReplyEnd.Marker, ReplyEnd.Idle -> Unit
+        // 이전 응답의 남은 조각 · 취소된 명령의 늦은 응답(프롬프트까지)을 버린다
+        val reply = lateReplies.exchange(queue, idleTimeout) {
+            write(line + "\n")
+            val r = readReply(queue, ReplyRule.forCommand(line, kind), idleTimeout = idleTimeout, maxWait = timeout)
+            when (r.end) {
+                ReplyEnd.Timeout -> throw BridgeChannelException.Timeout(Masking.redactLine(line))
+                ReplyEnd.Closed -> throw BridgeChannelException.Disconnected()
+                ReplyEnd.Marker, ReplyEnd.Idle -> r
+            }
         }
         val body = UsbConsole.replyBody(reply.text, line)
         if (body.isNotEmpty() && !BridgeCommands.isBulkRead(line)) rawFlow.tryEmit(body)

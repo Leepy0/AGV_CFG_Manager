@@ -82,6 +82,9 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
     private var tuning = false
     private var tuneMenu = 1
     private var tuneRun = false
+    /** 코어 `s_mg.tk`: `TA` 뒤 키 받음, [TUNE_LINK_MS] 무통신이면 풀림 (`TA` 다시 필요). */
+    private var tuneKeys = false
+    private var lastMgmtMs = 0L
 
     init { resetParams() }
 
@@ -229,6 +232,8 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         val f = MgmtCodec.decode(body) ?: return null
         if (f.agvId != agvId && !(f.agvId == AgvFrame.WILDCARD_AGV && f.cmd == "ID")) return null
         val p = f.payload
+        if (now - lastMgmtMs > TUNE_LINK_MS) tuneKeys = false
+        lastMgmtMs = now
         fun ng(reason: Int) = reply(f, "NG", listOf(f.cmd[0].code, f.cmd[1].code, reason))
         fun ok(payload: List<Int>) = reply(f, f.cmd[0] + f.cmd[1].lowercase(), payload)
         fun result(code: Int) = if (code == 0) ok(listOf(0)) else ng(code)
@@ -375,13 +380,14 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
 
     private fun tuneEnter(): Int = when {
         values[P_CML] != 1 -> NG_LINK
+        tuning -> { tuneKeys = true; 0 } // 코어 `do_ta`: 튜닝 중이면 다시 켜지 않고 키 입력만
         running || remoteOn || speed > 0 -> NG_RUNNING
         forced.isNotEmpty() -> NG_MODE
-        else -> { tuning = true; tuneMenu = 1; tuneRun = false; 0 }
+        else -> { tuning = true; tuneKeys = true; tuneMenu = 1; tuneRun = false; 0 }
     }
 
     private fun tuneKey(key: Int): Int {
-        if (!tuning) return NG_MODE
+        if (!tuning || !tuneKeys) return NG_MODE
         if (key == MgmtRequest.TUNE_KEY_START) tuneRun = !tuneRun else tuneMenu = if (tuneMenu == 1) 2 else 1
         return 0
     }
@@ -418,6 +424,9 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         const val DEADMAN_MS = 300L
         const val CLEAR_MS = 30_000L
         const val REMOTE_IDLE_MS = 30_000L
+
+        /** 코어 `mgmt_poll` 링크 끊김 (튜닝 키 풀림). */
+        const val TUNE_LINK_MS = 2_000L
         private const val IDENTIFY_MS = 10_000L
         private const val OUT_LAST = 22 // OUT_BUZZER: 핀 있는 마지막 출력
         private const val MELODY_BIT = 1L shl 31

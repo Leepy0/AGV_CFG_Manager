@@ -48,9 +48,10 @@ data class ParamItem(val index: Int, val info: ParamStatic, val value: Int) {
 enum class ParamFail(val text: String) {
     Limit("한계 밖"),
     Running("주행 중"),
+    Mode("모드"),
     NoReply("응답 없음"),
     Unsupported("미지원"),
-    Busy("굽기 중"),
+    Busy("작업 중"),
     NotConnected("연결 없음"),
     Link("링크"),
 
@@ -60,7 +61,8 @@ enum class ParamFail(val text: String) {
 
 /** `mgmt.h MGMT_NG_*`: 1 운전 중 · 2 모드 · 4 한계. 그 밖은 응답 없음으로 묶는다. */
 fun ngFail(reason: Int): ParamFail = when (reason) {
-    1, 2 -> ParamFail.Running
+    1 -> ParamFail.Running
+    2 -> ParamFail.Mode
     4 -> ParamFail.Limit
     5 -> ParamFail.Link
     else -> ParamFail.NoReply
@@ -76,7 +78,7 @@ fun LinkFailure.toFail(): ParamFail = when (this) {
 /** FT-33: 정지 · 대기만 쓴다 (주행 · 정지 중 · 시퀀스 아님, 모드 자동 · 수동). null = 쓸 수 있음. */
 fun writeBlock(st: MgmtReply.Status): ParamFail? = when {
     st.flags and 0x07 != 0 -> ParamFail.Running
-    st.mode > 1 -> ParamFail.Running
+    st.mode > 1 -> ParamFail.Mode
     else -> null
 }
 

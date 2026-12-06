@@ -80,7 +80,7 @@ class BridgeSession(
     @Volatile
     private var workflowRunning = false
 
-    /** 독점 작업(적용 · 초기화 · 원본 받기)이 도는 중이다. 길게 기다리게 될 작업은 시작 전에 이 값으로 거절한다. */
+    /** 독점 작업(적용 · 초기화 · 원본 받기 · 조종)이 도는 중이다. 길게 기다리게 될 작업은 시작 전에 이 값으로 거절한다. [exchange] 는 제외. */
     val busy: Boolean get() = workflowRunning
 
     private data class Target(val address: String, val name: String?, val password: String)
@@ -303,6 +303,17 @@ class BridgeSession(
                 startReconnect()
             }
         }
+    }
+
+    /**
+     * 짧은 교환(메인보드 `agv` 명령 몇 개)용. 세션 잠금만 쥐고 [busy] 는 세우지 않는다:
+     * 폴링 왕복 중에도 정지 · 시작이 `작업 중` 으로 막히지 않고 잠금을 기다렸다 나간다.
+     * 연결이 없으면 [BridgeChannelException.NotConnected]. 끊김은 감시가 재연결을 맡는다.
+     */
+    suspend fun <T> exchange(block: suspend (IBridgeChannel) -> T): T = lock.withLock {
+        val channel = logged ?: throw BridgeChannelException.NotConnected()
+        touch()
+        block(channel)
     }
 
     /** 워크플로가 읽은 최신 장치 상태를 세션에 반영한다 (화면 · 칩 · 다음 적용의 기준). */

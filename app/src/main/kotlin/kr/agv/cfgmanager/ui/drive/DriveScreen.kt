@@ -211,6 +211,8 @@ fun DriveScreen(
                     text = "정지",
                     onClick = onStop,
                     modifier = Modifier.weight(1f),
+                    // 끊김 · 닫힘: 보낼 링크 없음
+                    enabled = ui.phase != DrivePhase.Lost && ui.phase != DrivePhase.Closed,
                     style = ActionStyle.Danger,
                 )
             }

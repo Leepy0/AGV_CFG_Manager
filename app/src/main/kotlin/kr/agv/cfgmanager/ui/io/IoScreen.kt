@@ -36,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kr.agv.cfgmanager.AppContainer
 import kr.agv.cfgmanager.ui.components.ConfirmDialog
 import kr.agv.cfgmanager.ui.components.SegmentedControl
@@ -55,7 +57,7 @@ private const val EXT_COLUMNS = 8
 @Composable
 fun IoScreen(container: AppContainer, agvId: Int) {
     val vm: IoViewModel = viewModel(
-        factory = viewModelFactory { initializer { IoViewModel(container.appScope, sessionMgmtCall(container, agvId)) } },
+        factory = viewModelFactory { initializer { IoViewModel(CoroutineScope(container.appScope.coroutineContext + Dispatchers.Main.immediate), sessionMgmtCall(container, agvId)) } },
     )
     val ui by vm.ui.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current

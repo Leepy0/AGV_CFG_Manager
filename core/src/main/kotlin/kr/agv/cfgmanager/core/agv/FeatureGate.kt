@@ -7,6 +7,9 @@ sealed interface CoreGate {
     /** 아직 묻지 않음 · 묻는 중. */
     data object Checking : CoreGate
 
+    /** 긴 작업(원본 받기 · 굽기) 중. 끝나면 스스로 다시 묻는다. */
+    data object Busy : CoreGate
+
     /** 응답 없음 (`M ID` 시간 초과). */
     data object NoReply : CoreGate
 

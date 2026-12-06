@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +20,7 @@ import kr.agv.cfgmanager.data.ThemeMode
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
+import kotlinx.coroutines.runBlocking
 import java.io.File
 
 /**
@@ -113,12 +115,62 @@ class ScreenshotTourTest {
         sub("16-app-settings", "앱 설정")
         sub("17-about", "정보")
 
+        // 차량 탭 · 기능 화면: 가짜 07호 보드 (메인보드 있음, 브리지 0.10.0)
+        runCatching { runBlocking { app.container.session.connect(FAKE_07, null, FAKE_PASSWORD) } }
+        step("21-vehicle") {
+            tab("차량")
+            waitForText("기능", 15_000)
+        }
+        feature("22-drive", "조종") {
+            step("22b-drive-enter") { waitForText("램프 깜박임", 10_000) }
+            systemBack() // 진입 팝업 취소 → 닫기
+        }
+        feature("23-io", "IO") { back() }
+        feature("24-param", "파라미터") {
+            step("24b-param-loaded") { waitForText("DRS", 10_000) }
+            back()
+        }
+        feature("25-tune", "튜닝") {
+            step("25b-tune-active") {
+                compose.onAllNodesWithText("진입")[1].performClick() // 팝업 확인 버튼
+                waitForText("START", 10_000)
+            }
+            step("25c-tune-reboot") { back() } // 튜닝 중 상단 뒤로 = 재부팅 팝업
+            runCatching { compose.onAllNodesWithText("재부팅").onLast().performClick() }
+            runCatching { compose.onNodeWithText("닫기").performClick() }
+            compose.waitForIdle()
+        }
+        step("26-vehicle-reboot") {
+            compose.onNodeWithText("기능").performClick()
+            compose.onNodeWithText("재부팅").performClick()
+            compose.waitForIdle()
+        }
+        runCatching { compose.onNodeWithText("취소").performClick() }
+
         // 다크
         app.container.settings.update { it.copy(themeMode = ThemeMode.Dark) }
         compose.waitForIdle()
-        step("18-dark-more") { }
+        step("27-dark-vehicle") { }
+        feature("28-dark-drive", "조종") { systemBack() }
+        step("18-dark-more") { tab("더보기") }
         step("19-dark-work") { tab("세팅") }
         step("20-dark-diagnostics") { tab("진단") }
+    }
+
+    /** 차량 탭 기능 메뉴에서 [label] 을 연다. [inside] 가 닫는다. */
+    private fun feature(name: String, label: String, inside: () -> Unit) {
+        step(name) {
+            compose.onNodeWithText("기능").performClick()
+            compose.onNodeWithText(label).performClick()
+            compose.waitForIdle()
+        }
+        runCatching { inside() }
+        compose.waitForIdle()
+    }
+
+    private fun systemBack() {
+        runCatching { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() } }
+        compose.waitForIdle()
     }
 
     private fun sub(name: String, rowText: String, inside: () -> Unit = {}) {
@@ -175,5 +227,7 @@ class ScreenshotTourTest {
 
     private companion object {
         const val DIR = "screenshots"
+        const val FAKE_07 = "00:AB:CD:00:00:04"
+        const val FAKE_PASSWORD = "agvsetup"
     }
 }

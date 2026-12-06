@@ -63,7 +63,7 @@ class ParamViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.settings.settings.map { it.developerOptions }.distinctUntilChanged().drop(1).collect { load() }
         }
-        load()
+        // 첫 읽기는 화면 ON_RESUME (ParamRoute) 이 한다
     }
 
     private fun initialAgv(): Int {
@@ -109,6 +109,7 @@ class ParamViewModel(private val container: AppContainer) : ViewModel() {
             if (found != null && found != link.agvId) {
                 link.agvId = found
                 agvIdNow = found
+                container.noteMainboardAgv(found) // 차량 탭 · 다른 화면도 같은 호기
                 load = repo.load(group + 1, developer)
             }
         }
@@ -227,9 +228,9 @@ class ParamViewModel(private val container: AppContainer) : ViewModel() {
         data class Fail(val why: ParamFail) : Out<Nothing>
     }
 
-    /** 세션 독점 구간 안에서 `AgvLink` · 저장소를 만들어 [body] 를 돈다. */
+    /** 세션 잠금 안에서 `AgvLink` · 저장소를 만들어 [body] 를 돈다 (짧은 교환, 작업 중 표시 없음). */
     private suspend fun <T> exclusive(body: suspend (ParamRepository, AgvLink) -> T): Out<T> = try {
-        session.withExclusive { ch ->
+        session.exchange { ch ->
             val link = AgvLink(ch, agvIdNow)
             val repo = ParamRepository({ link.mgmt(it) }, paramCaches, session.state.value.address.orEmpty())
             Out.Done(body(repo, link))

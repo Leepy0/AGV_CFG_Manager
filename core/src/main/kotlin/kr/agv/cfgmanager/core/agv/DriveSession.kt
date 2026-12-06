@@ -78,6 +78,8 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
     @Volatile private var enterWanted = false
     @Volatile private var exitWanted = false
     @Volatile private var identifyWanted = false
+    /** 원격 밖 정지: 다음 깨움에 `M SW 2` (계획 4.9 정지는 어느 상태에서나). */
+    @Volatile private var switchStopWanted = false
 
     /** `E` 보낸 뒤 `X` 전 (응답 없던 `E` 포함, 끝에 `S` · `X` 보낼 대상). */
     private var remote = false
@@ -122,10 +124,17 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         wake.trySend(Unit)
     }
 
-    /** 정지: 진행 중 주기와 무관하게 다음 송신부터 `S` 3회. 진입 중 · 원격 중만 (그 밖은 보낼 것 없음). */
+    /**
+     * 정지: 진입 중 · 원격 중이면 다음 송신부터 `S` 3회 (진행 중 주기와 무관).
+     * 그 밖(팝업 대기 · 거부 · 원격 해제)은 `M SW 2` 한 번. 끊김 · 닫힘은 보낼 링크 없음.
+     */
     fun stop() {
         val phase = ui.value.phase
-        if (phase != DrivePhase.Entering && phase != DrivePhase.Driving) return
+        if (phase != DrivePhase.Entering && phase != DrivePhase.Driving) {
+            switchStopWanted = true
+            wake.trySend(Unit)
+            return
+        }
         latched = touching
         stopLeft.set(STOP_REPEAT)
         dropObstacle()
@@ -144,12 +153,22 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
 
     suspend fun run(link: AgvLink) {
         reset()
+        if (exitWanted) {
+            // 독점 대기 중 · 이전 run 정리 중 누른 닫기: 여기서 한 번만 소비
+            exitWanted = false
+            ui.update { it.copy(phase = DrivePhase.Closed) }
+            return
+        }
         try {
-            if (exitWanted) return
             link.fastLink(true)
             if (link.joy(JoyCommand.Identify).channelLost()) return lost()
             readParams(link)
             while (!exitWanted) {
+                if (switchStopWanted) {
+                    switchStopWanted = false
+                    link.mgmt(MgmtRequest.Switch(MgmtRequest.STOP))
+                    continue
+                }
                 if (identifyWanted) {
                     identifyWanted = false
                     if (link.joy(JoyCommand.Identify).channelLost()) return lost()
@@ -171,7 +190,6 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
             withContext(NonCancellable) {
                 leaveRemote(link)
                 link.fastLink(false)
-                exitWanted = false
                 dropObstacle()
                 ui.update { it.copy(phase = if (it.phase == DrivePhase.Lost) DrivePhase.Lost else DrivePhase.Closed, stopping = false) }
             }
@@ -183,7 +201,7 @@ class DriveSession(private val clock: () -> Long, private val period: Long = PER
         while (wake.tryReceive().isSuccess) Unit
         targetL = 0; targetR = 0; buttonMode = false; latched = false
         stopLeft.set(0); clearSince = -1L
-        enterWanted = false; identifyWanted = false
+        enterWanted = false; identifyWanted = false; switchStopWanted = false
         remote = false
         rtt.clear()
         ui.value = ui.value.let { DriveUi(DrivePhase.Confirm, jsp = it.jsp, obstacleSensor = it.obstacleSensor, guideCells = it.guideCells) }

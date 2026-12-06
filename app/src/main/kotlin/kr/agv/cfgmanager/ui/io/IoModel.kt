@@ -115,7 +115,11 @@ class IoSession(private val call: MgmtCall) {
         if (block != null && state.value.testOn) stopTest(block)
     }
 
-    fun enableTest() = state.update { if (it.testAllowed && !it.lost) it.copy(testOn = true, failure = null) else it }
+    fun enableTest() {
+        if (state.value.testOn) return
+        desired.clear() // 이탈과 겹친 칸 탭의 잔류분: 새 시험에서 재강제 안 함
+        state.update { if (it.testAllowed && !it.lost) it.copy(testOn = true, failure = null) else it }
+    }
 
     suspend fun disableTest() = stopTest(null)
 

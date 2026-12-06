@@ -161,3 +161,20 @@ private suspend fun collect(
         assembler.append(utf8.push(received.getOrThrow()))
     }
 }
+
+/**
+ * 취소 · 시간 초과로 끝난 명령의 늦은 응답을 다음 명령 앞에서 버린다.
+ * 그냥 두면 다음 명령이 그 응답을 자기 것으로 읽고 한 박자씩 밀린다 (MsgID · CMD 불일치가 이어짐).
+ * 브리지 `agv` 대기 최대 400 ms (`agv_pass.c`) → 기본 [wait] 1 s.
+ */
+class LateReplyGuard(private val settle: ReplyRule, private val wait: Duration = 1.seconds) {
+    @Volatile private var open = false
+
+    /** 명령 하나: 앞 명령이 덜 끝났으면 그 응답 끝까지 버리고, 남은 조각도 버린 뒤 [block] (쓰기 · 읽기). */
+    suspend fun <T> exchange(chunks: ReceiveChannel<ByteArray>, idleTimeout: Duration, block: suspend () -> T): T {
+        if (open) readReply(chunks, settle, idleTimeout, wait)
+        while (chunks.tryReceive().isSuccess) Unit
+        open = true
+        return block().also { open = false }
+    }
+}

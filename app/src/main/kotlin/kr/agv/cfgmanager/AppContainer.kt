@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kr.agv.cfgmanager.agv.AgvController
+import kr.agv.cfgmanager.agv.MgmtPort
 import kr.agv.cfgmanager.apply.ApplyRunner
 import kr.agv.cfgmanager.apply.FactoryResetRunner
 import kr.agv.cfgmanager.batch.BatchController
@@ -21,11 +22,6 @@ import kr.agv.cfgmanager.prefill.FormPrefill
 import kr.agv.cfgmanager.ble.BleBoardSource
 import kr.agv.cfgmanager.ble.BlePreflightProbe
 import kr.agv.cfgmanager.ble.BleScanner
-import kr.agv.cfgmanager.core.agv.AgvLink
-import kr.agv.cfgmanager.core.agv.LinkFailure
-import kr.agv.cfgmanager.core.agv.LinkResult
-import kr.agv.cfgmanager.core.bridge.BridgeChannelException
-import kr.agv.cfgmanager.core.bridge.IBridgeChannel
 import kr.agv.cfgmanager.core.update.BuildInfo
 import kr.agv.cfgmanager.core.update.UpdateChecker
 import kr.agv.cfgmanager.core.update.UpdateController
@@ -151,8 +147,6 @@ class AppContainer(context: Context) {
         journal = { log.info("원본", it) },
     )
 
-    private var agvLink: Pair<IBridgeChannel, AgvLink>? = null
-
     /** `ID_` 로 바꾼 메인보드 호기 (연결 주소 → 새 호기). 브리지 설정 호기는 재부팅 전까지 그대로다. */
     @Volatile
     private var agvRenamed: Pair<String?, Int>? = null
@@ -167,29 +161,18 @@ class AppContainer(context: Context) {
         agvRenamed = session.state.value.address to agv
     }
 
+    /** 메인보드 `M` 명령 (차량 탭 · IO · 튜닝 · 파라미터 공용, 세션 잠금만 · 채널당 링크 하나). */
+    val mgmt = MgmtPort(session, ::mainboardAgv)
+
     /**
-     * 차량 상태 · 스위치 (F3). 명령은 세션 독점 구간에서 하나씩 보낸다 (BLE 호출은 메인 스레드).
-     * 작업 중(적용 · 초기화 · 원본 받기)이면 보내지 않고 `Busy` 로 돌려준다.
+     * 차량 상태 · 스위치 (F3). 명령은 세션 잠금으로 하나씩 보낸다 (BLE 호출은 메인 스레드).
+     * 긴 작업(적용 · 초기화 · 원본 받기 · 조종) 중이면 정지 말고는 `Busy`. 호기 불일치면 와일드카드 탐색 (FT-37).
      */
     val vehicle = AgvController(
         scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate),
-        exchange = { req ->
-            if (session.busy) {
-                LinkResult.Fail(LinkFailure.Busy)
-            } else {
-                try {
-                    session.withExclusive { channel ->
-                        val agv = mainboardAgv() ?: 1
-                        val link = agvLink?.takeIf { it.first === channel }?.second
-                            ?: AgvLink(channel, agv).also { agvLink = channel to it }
-                        link.agvId = agv
-                        link.mgmt(req)
-                    }
-                } catch (e: BridgeChannelException) {
-                    LinkResult.Fail(LinkFailure.Channel(e))
-                }
-            }
-        },
+        exchange = mgmt::vehicle,
+        probeAgv = { mgmt.probeAgv()?.also(::noteMainboardAgv) },
+        boardKey = { session.state.value.address },
     )
 
     /** 연속 세팅 상태 (앱 수명 동안 유지). */

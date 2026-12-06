@@ -64,6 +64,9 @@ class DriveSessionTest {
 
         fun start() { job = scope.launch { session.run(AgvLink(channel, 7)) } }
 
+        /** `M SW 2` 송신 횟수. */
+        val switchStops: Int get() = channel.sent.count { it.second[0] == 'M' && "SW" in it.second }
+
         /** `J` 프레임만 (시각, 본문). */
         val joys: List<Pair<Long, String>> get() = channel.sent.filter { it.second[0] == 'J' }
         val subs: String get() = joys.joinToString("") { it.second[5].toString() }
@@ -344,13 +347,14 @@ class DriveSessionTest {
     }
 
     @Test
-    fun `진입 전 정지는 무시, 진입 뒤 S 없이 조작 반영`() = runTest {
+    fun `진입 전 정지는 M SW 2, 진입 뒤 S 없이 조작 반영`() = runTest {
         val rig = Rig(this)
         rig.start()
         runCurrent()
         rig.session.stop()
         runCurrent()
         assertFalse(rig.session.state.value.stopping)
+        assertTrue(rig.switchStops == 1, "원격 밖 정지 = 정지 스위치")
         rig.session.enter()
         runCurrent()
         rig.session.setTarget(30, 30)
@@ -392,6 +396,37 @@ class DriveSessionTest {
         assertTrue(rig.job.isCompleted)
         assertEquals(DrivePhase.Closed, rig.phase)
         assertEquals("", rig.subs)
+    }
+
+    @Test
+    fun `진입 거부(주행 중) 뒤 정지 - M SW 2 로 차량 정지`() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        runCurrent()
+        rig.agv.running = true
+        rig.session.enter()
+        runCurrent()
+        assertEquals(DrivePhase.Refused("주행 중"), rig.phase)
+        rig.session.stop()
+        runCurrent()
+        assertEquals(1, rig.switchStops)
+        assertFalse(rig.agv.running)
+        assertEquals(DrivePhase.Refused("주행 중"), rig.phase, "팝업 · 재진입 흐름은 그대로")
+        rig.job.cancel()
+    }
+
+    @Test
+    fun `이전 run 정리 중 누른 닫기 - 다음 run 이 바로 끝`() = runTest {
+        val rig = Rig(this).entered()
+        advanceTimeBy(250)
+        val old = rig.job
+        old.cancel() // 백그라운드: 정리(`S` · `X`) 진행 중
+        rig.session.exit() // 그 사이 닫기
+        advanceUntilIdle()
+        assertTrue(old.isCompleted)
+        rig.start() // 복귀 뒤 새 run (잠금 대기 끝)
+        advanceUntilIdle()
+        assertTrue(rig.job.isCompleted, "닫기 소실 없음")
     }
 
     @Test

@@ -85,6 +85,7 @@ fun VehicleRoute(container: AppContainer, onOpenWork: () -> Unit, onOpen: (Vehic
     }
     when (val gate = state.gate) {
         CoreGate.Checking -> StatePanel(title = "읽는 중", loading = true)
+        CoreGate.Busy -> StatePanel(title = "작업 중", loading = true)
         CoreGate.NoReply -> StatePanel(
             title = "메인보드 응답 없음", isError = true, primary = ActionSpec("다시 읽기", container.vehicle::retry),
         )
@@ -98,6 +99,7 @@ fun VehicleRoute(container: AppContainer, onOpenWork: () -> Unit, onOpen: (Vehic
             onStart = container.vehicle::start,
             onStop = container.vehicle::stop,
             onClearError = container.vehicle::clearError,
+            onReboot = container.vehicle::reboot,
             onOpen = onOpen,
         )
     }
@@ -110,6 +112,7 @@ fun VehicleScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onClearError: () -> Unit,
+    onReboot: () -> Unit = {},
     onOpen: (VehicleFeature) -> Unit = {},
 ) {
     val status = state.status
@@ -141,7 +144,7 @@ fun VehicleScreen(
                     verticalArrangement = Arrangement.spacedBy(AgvSpacing.M),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FeatureMenu(enabled = !state.busy && !state.lost, onOpen = onOpen)
+                        FeatureMenu(enabled = !state.busy && !state.lost, onOpen = onOpen, onReboot = { ask = Ask.Reboot })
                         Spacer(Modifier.weight(1f))
                         LatencyChip(state.rttMs)
                     }
@@ -201,15 +204,19 @@ fun VehicleScreen(
             "오류 해제", view?.title.orEmpty(), "해제",
             onConfirm = { ask = Ask.None; onClearError() }, onDismiss = { ask = Ask.None },
         )
+        Ask.Reboot -> ConfirmDialog(
+            "재부팅", agvLabel, "재부팅", danger = true, cancelFocused = true,
+            onConfirm = { ask = Ask.None; onReboot() }, onDismiss = { ask = Ask.None },
+        )
         Ask.None -> Unit
     }
 }
 
-private enum class Ask { None, Start, Clear }
+private enum class Ask { None, Start, Clear, Reboot }
 
-/** 기능 메뉴: 조종 · IO · 파라미터 · 튜닝 (카테고리 드롭다운). */
+/** 기능 메뉴: 조종 · IO · 파라미터 · 튜닝 · 재부팅 (카테고리 드롭다운). */
 @Composable
-private fun FeatureMenu(enabled: Boolean, onOpen: (VehicleFeature) -> Unit) {
+private fun FeatureMenu(enabled: Boolean, onOpen: (VehicleFeature) -> Unit, onReboot: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = AgvSizes.TouchMin)) {
@@ -220,6 +227,7 @@ private fun FeatureMenu(enabled: Boolean, onOpen: (VehicleFeature) -> Unit) {
             VehicleFeature.entries.forEach { feature ->
                 DropdownMenuItem(text = { Text(feature.label) }, onClick = { open = false; onOpen(feature) })
             }
+            DropdownMenuItem(text = { Text("재부팅") }, onClick = { open = false; onReboot() })
         }
     }
 }

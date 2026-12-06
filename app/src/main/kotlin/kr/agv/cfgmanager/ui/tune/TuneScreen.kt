@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -51,7 +52,11 @@ fun TuneRoute(container: AppContainer, agvId: Int, onClose: () -> Unit) {
         initializer { TuneViewModel(TuneViewModel.sessionLink(container, agvId)) }
     })
     val ui by vm.ui.collectAsStateWithLifecycle()
-    TuneScreen(ui, vm::enter, vm::key, vm::stop, vm::reboot, onClose)
+    LifecycleResumeEffect(vm) {
+        vm.resume()
+        onPauseOrDispose { vm.pause() }
+    }
+    TuneScreen(ui, "%02d호".format(agvId), vm::enter, vm::key, vm::stop, vm::reboot, onClose)
 }
 
 private const val BLINK_MS = 500L
@@ -62,6 +67,7 @@ private enum class TuneDialog { Enter, Reboot }
 @Composable
 fun TuneScreen(
     ui: TuneUi,
+    agvLabel: String,
     onEnter: () -> Unit,
     onKey: (Int) -> Unit,
     onStop: () -> Unit,
@@ -92,15 +98,15 @@ fun TuneScreen(
 
     when (dialog) {
         TuneDialog.Enter -> if (ui.phase == TunePhase.Idle) ConfirmDialog(
-            title = "튜닝 진입",
-            text = "조건: 정지 · 대기\n종료: 재부팅",
+            title = "튜닝",
+            text = "차량 주행",
             confirmLabel = "진입",
             onConfirm = { dialog = null; onEnter() },
             onDismiss = { dialog = null; onClose() },
         )
         TuneDialog.Reboot -> ConfirmDialog(
             title = "재부팅",
-            text = "튜닝 종료\n메인보드 재시작",
+            text = agvLabel,
             confirmLabel = "재부팅",
             danger = true,
             cancelFocused = true,

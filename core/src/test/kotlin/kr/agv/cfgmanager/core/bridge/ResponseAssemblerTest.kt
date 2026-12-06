@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class ResponseAssemblerTest {
 
@@ -169,5 +170,30 @@ class ResponseAssemblerTest {
         val reply = readReply(channel, ReplyRule.CFG)
         assertEquals(ReplyEnd.Marker, reply.end)
         assertEquals("agv=7 ssid=\"A\" pass=(8 chars)\r\nstate=saved\r\n", reply.text)
+    }
+
+    @Test
+    fun `취소 · 시간 초과 뒤 늦은 응답은 다음 명령 앞에서 버림`() = runTest {
+        val channel = Channel<ByteArray>(Channel.UNLIMITED)
+        val guard = LateReplyGuard(ReplyRule.IdleOnly)
+        runCatching { guard.exchange(channel, 250.milliseconds) { throw IllegalStateException("시간 초과") } }
+        launch { delay(300); channel.send("R old\n>\n".toByteArray()) } // 앞 명령의 늦은 응답
+        val text = guard.exchange(channel, 250.milliseconds) {
+            launch { delay(50); channel.send("R new\n>\n".toByteArray()) } // 이번 명령 송신 뒤 응답
+            readReply(channel, ReplyRule.SingleLine).text
+        }
+        assertEquals("R new\n", text)
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `정상 끝난 뒤에는 기다리지 않음`() = runTest {
+        val channel = Channel<ByteArray>(Channel.UNLIMITED)
+        val guard = LateReplyGuard(ReplyRule.IdleOnly)
+        channel.send("R a\n".toByteArray())
+        guard.exchange(channel, 250.milliseconds) { readReply(channel, ReplyRule.SingleLine) }
+        val t0 = testScheduler.currentTime
+        guard.exchange(channel, 250.milliseconds) { }
+        assertEquals(t0, testScheduler.currentTime)
     }
 }

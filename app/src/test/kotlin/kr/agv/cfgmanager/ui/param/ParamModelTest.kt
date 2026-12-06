@@ -183,6 +183,8 @@ class ParamModelTest {
         assertEquals(ParamFail.Limit, ngFail(4))
         assertEquals(ParamFail.Link, ngFail(5))
         assertEquals(ParamFail.Running, ngFail(1))
+        assertEquals(ParamFail.Mode, ngFail(2), "원격 · 튜닝 · IO 시험은 모드 (IO 화면과 같은 단어)")
+        assertEquals("작업 중", ParamFail.Busy.text)
     }
 
     @Test
@@ -192,7 +194,7 @@ class ParamModelTest {
         assertNull(writeBlock(st(1, 0x80)))
         assertEquals(ParamFail.Running, writeBlock(st(0, 1)))
         assertEquals(ParamFail.Running, writeBlock(st(0, 4)))
-        assertEquals(ParamFail.Running, writeBlock(st(3, 0)))
+        assertEquals(ParamFail.Mode, writeBlock(st(3, 0)))
     }
 
     @Test

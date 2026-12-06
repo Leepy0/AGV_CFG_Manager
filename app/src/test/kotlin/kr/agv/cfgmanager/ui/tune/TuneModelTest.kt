@@ -102,9 +102,21 @@ class TuneModelTest {
     }
 
     @Test
-    fun `링크 실패 문구`() {
-        assertEquals("브리지 0.10.0 이상", failureText(LinkFailure.Unsupported))
+    fun `링크 실패 문구 - 공용 표`() {
+        assertEquals("미지원", failureText(LinkFailure.Unsupported))
         assertEquals("응답 없음", failureText(LinkFailure.DspTimeout))
-        assertEquals("굽기 중", failureText(LinkFailure.Busy))
+        assertEquals("작업 중", failureText(LinkFailure.Busy))
+    }
+
+    @Test
+    fun `2 s 무통신 뒤 키 - TA 다시 보내고 키 재시도`() = runTest {
+        val rig = Rig().ready()
+        rig.model.enter()
+        rig.model.key(TuneKeys.MODE)
+        assertEquals("T2   ", rig.model.ui.value.text)
+        rig.now += 3_000 // BLE 재연결 등: 코어가 키 입력을 푼다
+        rig.model.key(TuneKeys.MODE)
+        assertNull(rig.model.ui.value.notice)
+        assertEquals("T1   ", rig.model.ui.value.text, "메뉴는 그대로 이어감")
     }
 }

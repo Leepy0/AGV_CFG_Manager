@@ -31,6 +31,19 @@ object AgvErrors {
     /** 화면 표시용: `오류 257` 형태 (4.10절 문구). */
     fun errorLabel(code: Int): String = "오류 $code"
 
+    /**
+     * 링크 실패 단어 (화면 공용 표). [LinkFailure.Busy] 는 브리지 `E busy`(굽기 · 스테이징)와
+     * 앱의 긴 작업(적용 · 원본 받기) 둘 다라 `작업 중`.
+     */
+    fun linkFailure(f: LinkFailure): String = when (f) {
+        LinkFailure.Unsupported -> "미지원"
+        LinkFailure.DspTimeout -> "응답 없음"
+        LinkFailure.Busy -> "작업 중"
+        is LinkFailure.Rejected -> "거부"
+        is LinkFailure.Channel -> "연결 끊김"
+        is LinkFailure.BadReply -> "응답 오류"
+    }
+
     /** `NG` 응답 사유 (`MGMT_NG_*`). */
     fun ngReason(reason: Int): String = when (reason) {
         1 -> "주행 중"

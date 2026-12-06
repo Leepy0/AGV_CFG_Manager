@@ -48,15 +48,8 @@ data class TuneUi(
     companion object { const val BLANK = "     " }
 }
 
-/** 링크 실패 문구 (단어만, FT-20). */
-fun failureText(f: LinkFailure): String = when (f) {
-    LinkFailure.Unsupported -> "브리지 0.10.0 이상"
-    LinkFailure.DspTimeout -> "응답 없음"
-    LinkFailure.Busy -> "굽기 중"
-    is LinkFailure.Rejected -> "거부 ${f.reason}"
-    is LinkFailure.Channel -> "연결 끊김"
-    is LinkFailure.BadReply -> "응답 오류"
-}
+/** 링크 실패 문구 (단어만, FT-20, 공용 표). */
+fun failureText(f: LinkFailure): String = AgvErrors.linkFailure(f)
 
 /** 진입 · 키 · 표시 폴링 · 정지 · 재부팅. 호출은 내부 잠금으로 한 번에 하나씩 처리한다. */
 class TuneModel(private val link: TuneLink, private val lostAfter: Int = 3) {
@@ -73,10 +66,11 @@ class TuneModel(private val link: TuneLink, private val lostAfter: Int = 3) {
         pollLocked()
     }
 
-    /** 키 전송 뒤 바로 표시를 다시 읽는다. */
+    /** 키 전송 뒤 바로 표시를 다시 읽는다. 2 s 무통신 뒤 코어가 키 입력을 풀면(`NG 모드`) `TA` 다시 뒤 한 번 더. */
     suspend fun key(key: Int) = lock.withLock {
         if (_ui.value.phase != TunePhase.Active) return@withLock
-        val err = result(MgmtRequest.TuneKey(key))
+        var err = result(MgmtRequest.TuneKey(key))
+        if (err == AgvErrors.ngReason(NG_MODE) && result(MgmtRequest.TuneEnter) == null) err = result(MgmtRequest.TuneKey(key))
         _ui.update { it.copy(notice = err) }
         if (err == null) pollLocked()
     }
@@ -108,6 +102,11 @@ class TuneModel(private val link: TuneLink, private val lostAfter: Int = 3) {
             }
             is LinkResult.Fail -> miss()
         }
+    }
+
+    private companion object {
+        /** `MGMT_NG_MODE`. */
+        const val NG_MODE = 2
     }
 
     private fun miss() {
