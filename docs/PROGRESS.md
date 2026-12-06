@@ -70,3 +70,9 @@ LANG=C.UTF-8 LC_ALL=C.UTF-8 ./gradlew :core:test :app:testDebugUnitTest :app:ass
 
 - Android SDK: `/opt/android-sdk` (platforms;android-35, build-tools;35.0.0), `local.properties` 는 gitignore.
 - JDK 21, Gradle wrapper 8.14.3, Maven Central 429 가 가끔 나면 재시도.
+
+## 2026-12-06 현장 도구 확장 (AFT 1.3.0)
+
+- 브랜치 `feat/field-tool`: F1\~F7 병합 후 F8(차량 탭 연결 · 기능 감지 · 문서 · 버전 1.3.0).
+- 코어 `feat/aft-remote` v0.69.0 · 브리지 `feat/agv-passthrough` 0.10.0 기준. 릴리스 · 태그 · 푸시는 사용자 승인 뒤.
+- 시험: JVM(`:core:test` `:app:testDebugUnitTest`)만. 에뮬레이터 · 실기 · 화면 캡처 미확인 (계획서 8장 V1 · V2, 계획서 10.4절 18\~24).

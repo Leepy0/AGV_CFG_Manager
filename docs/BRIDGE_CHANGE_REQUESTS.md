@@ -143,7 +143,7 @@ login <password>
 
 ## BR-11. `agv` 메인보드 프레임 통과 (높음)
 
-**상태.** 요청. 규격 = [superpowers/plans/2026-12-05-field-tool-control-io-param.md](superpowers/plans/2026-12-05-field-tool-control-io-param.md) 4.2절.
+**상태.** 브리지 0.10.0 구현(`feat/agv-passthrough` B1 · B2, 병합 전), 앱 1.3.0 연결. 규격 = [superpowers/plans/2026-12-05-field-tool-control-io-param.md](superpowers/plans/2026-12-05-field-tool-control-io-param.md) 4.2절.
 
 **명령.**
 
@@ -162,7 +162,7 @@ login <password>
 ## BR-12. 서버발 주행 프레임 차단 (높음)
 
 - `BR_T_MAIN_DOWN` 의 `J` 폐기 + 카운터
-- `M` 범위는 결정 FT-22 따름
+- `M` 범위는 결정 FT-22 따름. 서버발 `M` 의 `TA` · `TK` 는 차단 (FT-52, B3)
 
 ## BR-13. 조종 지연 단축 (중간)
 
