@@ -111,13 +111,18 @@ class FakeAgvTest {
     }
 
     @Test
-    fun `장애물 - 진행 방향만 막고 해제는 30초 뒤 만료 에지 재사용`() = runTest {
+    fun `장애물 - 상태 B 는 방향 무관, 목표 0 은 진행 방향만 (회전은 어느 쪽이든), 해제는 30초 뒤 만료 에지 재사용`() = runTest {
         val rig = Rig().ready()
         rig.agv.obstacleFront = true
         rig.enter()
         assertEquals(JoyState.Blocked, rig.drive(50, 50).state)
-        assertEquals(JoyState.Run, rig.drive(-50, -50).state)
-        assertEquals(JoyState.Run, rig.drive(-30, 30).state)
+        assertEquals(0, rig.drive(50, 50).speed10, "전진은 목표 0")
+        assertEquals(JoyState.Blocked, rig.drive(-50, -50).state, "후진도 상태는 B")
+        rig.drive(-50, -50)
+        assertTrue(rig.drive(-50, -50).speed10 > 0, "후진은 허용")
+        rig.drive(0, 0, wait = 1000)
+        assertEquals(JoyState.Blocked, rig.drive(-30, 30).state)
+        assertEquals(0, rig.drive(-30, 30).speed10, "제자리 회전은 앞 센서만 보여도 목표 0")
         assertEquals(JoyState.ObstacleClear, rig.drive(50, 50, flags = 1).state)
         repeat(3) { rig.drive(50, 50, flags = 1) }
         assertEquals(125, rig.joy(JoyCommand.Identify).speed10, "해제 중 상한 50 %: 250 의 절반")
@@ -241,22 +246,37 @@ class FakeAgvTest {
         assertEquals(7, rig.ng(MgmtRequest.ParamWrite(47, 1)))
         rig.agv.running = true
         assertEquals(1, rig.ng(MgmtRequest.ParamWrite(1, 30)))
+        assertEquals(1, rig.ng(MgmtRequest.ParamWrite(47, 1)), "정지 · 대기 검사가 대상 검사보다 먼저")
         rig.agv.running = false
+        rig.agv.errorCode = 257
+        assertEquals(6, rig.ng(MgmtRequest.ParamWrite(1, 30)))
+        rig.agv.errorCode = 0
         rig.agv.setParam(FakeAgv.P_CML, 0)
         assertEquals(5, rig.ng(MgmtRequest.ParamWrite(1, 30)))
     }
 
     @Test
-    fun `PW 호기번호는 응답 호기를 바꾸고 INT 77 은 기본값으로 되돌린다`() = runTest {
+    fun `PW 호기번호는 응답 호기를 바꾸고 링크는 새 호기 응답을 받는다`() = runTest {
         val rig = Rig().ready()
-        rig.mgmt(MgmtRequest.ParamWrite(1, 40))
-        assertEquals(MgmtReply.ParamWritten(0, 0), rig.mgmt(MgmtRequest.ParamWrite(46, 77)))
-        assertEquals(30, rig.agv.param(1))
-        rig.mgmt(MgmtRequest.ParamWrite(25, 8))
+        assertEquals(MgmtReply.ParamWritten(0, 8), rig.mgmt(MgmtRequest.ParamWrite(25, 8)), "요청 호기 7 · 응답 호기 8")
         assertEquals(8, rig.agv.agvId)
         assertEquals(LinkFailure.DspTimeout, assertIs<LinkResult.Fail>(rig.link.mgmt(MgmtRequest.Status)).failure)
         rig.link.agvId = 8
         assertEquals(8, rig.ask<MgmtReply.Id>(MgmtRequest.Id).agvId)
+    }
+
+    @Test
+    fun `INT 77 은 기본값 + 통신 CML 0 + ID_ 0 - 뒤 요청은 호기 불일치로 응답 없음`() = runTest {
+        val rig = Rig().ready()
+        rig.mgmt(MgmtRequest.ParamWrite(1, 40))
+        assertEquals(MgmtReply.ParamWritten(0, 0), rig.mgmt(MgmtRequest.ParamWrite(46, 77)))
+        assertEquals(30, rig.agv.param(1))
+        assertEquals(0, rig.agv.param(FakeAgv.P_CML))
+        assertEquals(0, rig.agv.agvId)
+        assertEquals(LinkFailure.DspTimeout, assertIs<LinkResult.Fail>(rig.link.mgmt(MgmtRequest.Status)).failure)
+        rig.link.agvId = 0
+        assertEquals(5, rig.ng(MgmtRequest.ParamWrite(1, 30)), "쓰기 전부 링크 사유")
+        assertEquals(5, rig.ng(MgmtRequest.Reboot))
     }
 
     @Test
@@ -308,7 +328,7 @@ class FakeAgvTest {
         val io = rig.ask<MgmtReply.Io>(MgmtRequest.Io)
         assertTrue(io.inputs and (1L shl 18) != 0L)
         rig.agv.estop = false
-        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(22, 1, 0)))
+        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(22, 1, 100)))
         var io2 = rig.ask<MgmtReply.Io>(MgmtRequest.Io)
         assertEquals(1L shl 22, io2.forceMask)
         assertTrue(io2.outputs and (1L shl 22) != 0L)
@@ -321,19 +341,44 @@ class FakeAgvTest {
     }
 
     @Test
-    fun `OF 거부 - 주행 중 앰프 출력 범위 밖, OC 전부 해제, 시험 중 시작 금지`() = runTest {
+    fun `OF 거부 - 인자 먼저 (앰프 BRAKE 25 이상 확장 보드 없음), 그다음 주행 중, 멜로디는 마스크 b31`() = runTest {
         val rig = Rig().ready()
-        val amp = MgmtCodec.encode(7, '1', "OF", listOf(32, 1, 10))   // OUT_AMP_L_RESET: 요청 객체는 0~24 만 만든다
-        assertEquals(listOf('O'.code, 'F'.code, 6), MgmtCodec.decode(checkNotNull(rig.agv.handle(amp)))?.payload)
-        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(23, 1, 10)))   // 브레이크 1 은 시험 대상
-        rig.mgmt(MgmtRequest.OutputClear())
-        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(MgmtRequest.MELODY, 3, 10)))
-        assertEquals(3, rig.ask<MgmtReply.Io>(MgmtRequest.Io).melody)
-        assertEquals(2, rig.ng(MgmtRequest.Switch(MgmtRequest.START)))
-        assertEquals(MgmtReply.Result("OC", 0), rig.mgmt(MgmtRequest.OutputClear()))
+        fun raw(vararg payload: Int) =
+            MgmtCodec.decode(checkNotNull(rig.agv.handle(MgmtCodec.encode(7, '1', "OF", payload.toList()))))?.payload
+        val ng7 = listOf('O'.code, 'F'.code, 7)
+        assertEquals(ng7, raw(32, 1, 10), "앰프 OUT_AMP_L_RESET: 요청 객체는 0~24 만 만든다")
+        assertEquals(ng7, raw(25, 1, 10))
+        assertEquals(ng7, raw(22, 2, 10), "값은 0 · 1")
+        assertEquals(ng7, raw(22, 1, 0), "유지 0 없음")
+        assertEquals(ng7, raw(22, 1, 101))
+        assertEquals(7, rig.ng(MgmtRequest.OutputForce(23, 1, 10)), "BRAKE 23 · 24 는 핀 없음")
+        assertEquals(7, rig.ng(MgmtRequest.OutputForce(24, 1, 10)))
+        assertEquals(7, rig.ng(MgmtRequest.OutputForce(0, 1, 10)), "확장 보드 없음: 확장 0~15 거부")
+        assertEquals(7, rig.ng(MgmtRequest.OutputForce(15, 1, 10)))
         assertEquals(0L, rig.ask<MgmtReply.Io>(MgmtRequest.Io).forceMask)
+        rig.agv.extBoard = 1
+        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(0, 1, 10)))
+        rig.mgmt(MgmtRequest.OutputClear())
+        assertEquals(MgmtReply.Result("OF", 0), rig.mgmt(MgmtRequest.OutputForce(MgmtRequest.MELODY, 1, 10)))
+        val io = rig.ask<MgmtReply.Io>(MgmtRequest.Io)
+        assertEquals(1, io.melody)
+        assertEquals(1L shl 31, io.forceMask, "멜로디 = 강제 마스크 b31")
+        assertEquals(2, rig.ng(MgmtRequest.Switch(MgmtRequest.START)))
+        assertEquals(MgmtReply.Result("OC", 0), rig.mgmt(MgmtRequest.OutputClear(MgmtRequest.MELODY)))
+        assertEquals(0L, rig.ask<MgmtReply.Io>(MgmtRequest.Io).forceMask)
+        assertEquals(7, rig.ng(MgmtRequest.OutputClear(25)), "OC 도 대상 밖은 거부")
         rig.agv.running = true
         assertEquals(1, rig.ng(MgmtRequest.OutputForce(16, 1, 10)))
+    }
+
+    @Test
+    fun `IO 출력 필드는 강제 반영 실제 값`() = runTest {
+        val rig = Rig().ready()
+        assertTrue(rig.ask<MgmtReply.Io>(MgmtRequest.Io).outputs and (1L shl 16) != 0L, "녹 램프 논리 켜짐")
+        rig.mgmt(MgmtRequest.OutputForce(16, 0, 10))
+        val io = rig.ask<MgmtReply.Io>(MgmtRequest.Io)
+        assertEquals(0L, io.outputs and (1L shl 16), "강제 끔이 출력 필드에 보인다")
+        assertEquals(1L shl 16, io.forceMask)
     }
 
     @Test
@@ -359,9 +404,10 @@ class FakeAgvTest {
         val rig = Rig().ready()
         assertEquals(2, rig.ng(MgmtRequest.TuneDisplay))
         assertEquals(MgmtReply.Result("TA", 0), rig.mgmt(MgmtRequest.TuneEnter))
-        assertEquals("t1   ", rig.ask<MgmtReply.TuneText>(MgmtRequest.TuneDisplay).text)
+        assertEquals("T1   ", rig.ask<MgmtReply.TuneText>(MgmtRequest.TuneDisplay).text, "글자는 대문자")
+        assertEquals(1000, rig.ask<MgmtReply.TuneText>(MgmtRequest.TuneDisplay).menu)
         rig.mgmt(MgmtRequest.TuneKey(1))
-        assertEquals(2, rig.ask<MgmtReply.TuneText>(MgmtRequest.TuneDisplay).menu)
+        assertEquals(2000, rig.ask<MgmtReply.TuneText>(MgmtRequest.TuneDisplay).menu)
         assertEquals(4, rig.ask<MgmtReply.Status>(MgmtRequest.Status).mode)
         assertEquals(MgmtReply.Result("RB", 0), rig.mgmt(MgmtRequest.Reboot))
         assertEquals(0, rig.ask<MgmtReply.Status>(MgmtRequest.Status).mode)

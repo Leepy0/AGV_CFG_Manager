@@ -245,6 +245,7 @@ object ResponseParsers {
             discard = "discard" in names,
             scan = "scan" in names,
             nettest = "nettest" in names,
+            agv = "agv" in names,
         )
     }
 

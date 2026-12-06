@@ -8,6 +8,8 @@ data class Capabilities(
     val discard: Boolean = false,
     val scan: Boolean = false,
     val nettest: Boolean = false,
+    /** `agv <frame>` 통과 명령 (브리지 0.10.0 이상, BR-11). */
+    val agv: Boolean = false,
 )
 
 /**

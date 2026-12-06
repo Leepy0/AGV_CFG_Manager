@@ -60,7 +60,7 @@ data class FakeDeviceOptions(
     val helpExtras: List<String> = emptyList(),
     /** 패키지 원본. null 이면 `dsp pkg json` 에 구버전 텍스트로 답한다(기능 없는 펌웨어). */
     val pkg: ByteArray? = null,
-    /** 브리지가 `agv` 통과 명령을 아는가 (0.9.2 이상). false 면 `unknown command 'agv'`. */
+    /** 브리지가 `agv` 통과 명령을 아는가 (0.10.0 이상). false 면 `unknown command 'agv'`. */
     val agvBridge: Boolean = false,
     /** 브리지 뒤의 가짜 메인보드. null 이면 메인보드 없음 (`agv` 에 `E timeout`). */
     val agv: FakeAgv? = null,

@@ -1,5 +1,6 @@
 package kr.agv.cfgmanager.core.pkg
 
+import kr.agv.cfgmanager.core.agv.MgmtCodec
 import kr.agv.cfgmanager.core.bridge.BridgeCommands
 import java.util.Base64
 import java.util.zip.CRC32
@@ -33,6 +34,13 @@ class PkgProtocolTest {
         assertFalse(BridgeCommands.isBulkRead("dsp"))
         assertTrue(BridgeCommands.isBulkRead("agv J0107E000000000270"))
         assertFalse(BridgeCommands.isBulkRead("agv M0107PW0300010012AB"))
+        // 폴링(ST · IO · TX)은 뺀다, 쓰기(PW · SW · OF · OC · RB · TA · TK)와 일회성 읽기(ID · PG · PI · PR)는 남긴다
+        for (cmd in listOf("ST", "IO", "TX")) {
+            assertTrue(BridgeCommands.isBulkRead("agv " + MgmtCodec.encode(7, '1', cmd, emptyList())), cmd)
+        }
+        for (cmd in listOf("ID", "PG", "PI", "PR", "PW", "SW", "OF", "OC", "RB", "TA", "TK")) {
+            assertFalse(BridgeCommands.isBulkRead("agv " + MgmtCodec.encode(7, '1', cmd, emptyList())), cmd)
+        }
     }
 
     @Test

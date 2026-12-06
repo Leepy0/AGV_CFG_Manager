@@ -77,6 +77,14 @@ object BridgeCommands {
         return "agv $body"
     }
 
-    /** 콘솔 · 원문 기록에서 빼는 명령: 패키지 조각 읽기(긴 base64 줄), `agv J` 통과(조종 10 Hz). `agv M` 은 남김. */
-    fun isBulkRead(line: String): Boolean = line.startsWith("dsp pkg read ") || line.startsWith("agv J")
+    /** `agv M` 폴링 명령 (읽기 전용 · 반복): `ST` `IO` `TX`. 쓰기 `PW` `SW` `OF` `OC` `RB` `TA` `TK` 와 일회성 읽기는 기록에 남긴다. */
+    private val POLL_CMDS = setOf("ST", "IO", "TX")
+
+    /**
+     * 콘솔 · 원문 기록에서 빼는 명령: 패키지 조각 읽기(긴 base64 줄), `agv J` 통과(조종 10 Hz), `agv M` 폴링 `ST` `IO` `TX`.
+     * 줄 = `agv M0<MSG><AA><CC>…` 이라 명령 문자는 9~10번째 글자.
+     */
+    fun isBulkRead(line: String): Boolean =
+        line.startsWith("dsp pkg read ") || line.startsWith("agv J") ||
+            (line.startsWith("agv M") && line.length >= 11 && line.substring(9, 11) in POLL_CMDS)
 }

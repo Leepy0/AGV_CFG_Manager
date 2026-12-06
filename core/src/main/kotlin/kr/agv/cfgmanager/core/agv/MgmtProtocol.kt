@@ -78,9 +78,9 @@ sealed interface MgmtRequest {
         override fun payload() = listOf(index) + word(value)
     }
 
-    /** 출력 시험. [output] 0~24 또는 [MELODY], [holdTicks] 100 ms 단위 (≤ 100). */
+    /** 출력 시험. [output] 0~24 또는 [MELODY], [value] 0 · 1, [holdTicks] 100 ms 단위 (1~100, 코어는 0 을 거부). */
     data class OutputForce(val output: Int, val value: Int, val holdTicks: Int) : MgmtRequest {
-        init { require((output in 0..24 || output == MELODY) && value in 0..255 && holdTicks in 0..100) }
+        init { require((output in 0..24 || output == MELODY) && value in 0..1 && holdTicks in 1..100) }
         override val cmd get() = "OF"
         override fun payload() = listOf(output, value, holdTicks)
     }

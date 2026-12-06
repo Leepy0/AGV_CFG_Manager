@@ -141,13 +141,16 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         if (estop || stopSwitch) return Eval(JoyState.SafeStop, 6, 0)
         if (errorCode != 0) return Eval(JoyState.SafeStop, 8, 0)
         val sum = remoteL + remoteR
-        val blocked = (sum > 0 && obstacleFront && values[P_OBS] / 10 > 0) ||
-            (sum < 0 && obstacleBack && values[P_OBS] % 10 > 0)
+        val front = obstacleFront && values[P_OBS] / 10 > 0
+        val back = obstacleBack && values[P_OBS] % 10 > 0
+        val rotating = remoteL.toLong() * remoteR < 0
+        // 코어 remote.c: 상태 B 는 센서가 보이면 방향과 무관, 목표 0 은 진행 방향만 (제자리 회전은 앞·뒤 어느 쪽이든)
+        val halts = if (rotating) front || back else (sum > 0 && front) || (sum < 0 && back)
         val base = (abs(remoteL) + abs(remoteR)) * values[P_JSP] * 10 / 200
         val clearing = remoteFlags and 1 != 0 && clearStart >= 0 && now - clearStart < CLEAR_MS
         return when {
             clearing -> Eval(JoyState.ObstacleClear, 0, base / 2) // 코어: 해제 중(rel > 0)이면 막힘과 무관하게 `O`
-            blocked -> Eval(JoyState.Blocked, 0, 0)
+            front || back -> Eval(JoyState.Blocked, 0, if (halts) 0 else base)
             else -> Eval(JoyState.Run, 0, base)
         }
     }
@@ -239,7 +242,10 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
             "PW" -> if (p.size == 3) write(p[0], ((p[1] shl 8) or p[2]).toShort().toInt(), f) else bad
             "IO" -> if (p.isEmpty()) ok(io()) else bad
             "OF" -> if (p.size == 3) result(force(p[0], p[1], p[2], now)) else bad
-            "OC" -> if (p.size == 1) { if (p[0] == MgmtRequest.ALL) forced.clear() else forced.remove(p[0]); result(0) } else bad
+            "OC" -> if (p.size == 1 && (p[0] in 0..24 || p[0] == MgmtRequest.MELODY || p[0] == MgmtRequest.ALL)) {
+                if (p[0] == MgmtRequest.ALL) forced.clear() else forced.remove(p[0])
+                result(0)
+            } else bad
             "SW" -> if (p.size == 1 && p[0] in 1..3) result(switch(p[0])) else bad
             "TA" -> if (p.isEmpty()) result(tuneEnter()) else bad
             "TK" -> if (p.size == 1) result(tuneKey(p[0])) else bad
@@ -302,13 +308,13 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
     /** `PW`: 연결 → 상태(FT-33) → 한계 순. */
     private fun write(idx: Int, value: Int, f: MgmtFrame): String {
         fun ng(reason: Int) = reply(f, "NG", listOf('P'.code, 'W'.code, reason))
+        idleNg().let { if (it != 0) return ng(it) }
         val s = spec(idx)?.takeIf { !it.readOnly } ?: return ng(NG_ARG)
-        if (values[P_CML] != 1) return ng(NG_LINK)
-        if (running || remoteOn || speed > 0 || tuning || forced.isNotEmpty()) return ng(NG_RUNNING)
         if (!s.accepts(value)) return ng(NG_LIMIT)
         var stored = value
         if (idx == P_INT) {
-            if (value == 77) resetParams()
+            // 코어: 77 = 기본값 + 통신 CML 0 · ID_ 0 → 이후 호기 불일치 (복구 = FND 로 CML · ID_ 재설정)
+            if (value == 77) { resetParams(); values[P_CML] = 0; values[P_ID] = 0; agvId = 0 }
             stored = 0
         }
         values[idx] = stored
@@ -321,7 +327,7 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         var outputs = bit(16, !(estop || stopSwitch || errorCode != 0)) or bit(17, errorCode != 0 || estop) or bit(18, remoteOn)
         var mask = 0L
         for ((id, force) in forced) {
-            if (id !in 0..31) continue
+            if (id == MgmtRequest.MELODY) { mask = mask or MELODY_BIT; continue }
             mask = mask or (1L shl id)
             outputs = if (force.value != 0) outputs or (1L shl id) else outputs and (1L shl id).inv()
         }
@@ -329,16 +335,24 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         return u32(inputs) + listOf(0) + u32(outputs) + listOf(melody and 0xFF) + u32(mask) + listOf(extBoard)
     }
 
-    /** `OF`: 0 또는 거부 사유 (FT-39). 유지 0 은 기본 10 s. */
-    private fun force(output: Int, value: Int, hold: Int, now: Long): Int = when {
+    /** 정지 · 대기 (코어 `idle_ng`): 0 = 허용, 아니면 거부 사유. */
+    private fun idleNg(): Int = when {
         values[P_CML] != 1 -> NG_LINK
-        running || remoteOn || speed > 0 || tuning -> NG_RUNNING
-        output in AMP_OUTPUTS -> NG_SAFETY
-        output !in 0..24 && output != MgmtRequest.MELODY -> NG_ARG
-        hold > 100 -> NG_ARG
-        else -> {
-            forced[output] = Force(value, now + (if (hold == 0) DEFAULT_FORCE_MS else hold * 100L))
-            0
+        tuning || remoteOn -> NG_MODE
+        estop || stopSwitch || errorCode != 0 -> NG_SAFETY
+        running || speed > 0 -> NG_RUNNING
+        else -> 0
+    }
+
+    /**
+     * `OF`: 0 또는 거부 사유 (FT-39). 인자 검사가 먼저 (값 0~1 · 유지 1~100 · 핀 있는 출력만: 확장 0~15 는 확장 보드 있을 때,
+     * 앰프 · BRAKE 23~24 · 25 이상 없음, 멜로디 0x40), 그다음 정지 · 대기.
+     */
+    private fun force(output: Int, value: Int, hold: Int, now: Long): Int = when {
+        value > 1 || hold !in 1..100 || (output > OUT_LAST && output != MgmtRequest.MELODY) ||
+            (output <= 15 && extBoard == 0) -> NG_ARG
+        else -> idleNg().also {
+            if (it == 0) forced[output] = Force(value, now + hold * 100L)
         }
     }
 
@@ -372,9 +386,11 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         return 0
     }
 
-    private fun tuneText(): List<Int> = "t$tuneMenu   ".map { it.code } + listOf(0, 0, if (tuneRun) 1 else 0) + word(tuneMenu)
+    /** 글자는 대문자, 점 · 깜박임 비트 b0 = 첫 글자 ~ b4 = 끝 글자 (코어 `TX`). 메뉴 = `tune_menu` (T1 = 1000, T2 = 2000). */
+    private fun tuneText(): List<Int> = "T$tuneMenu   ".map { it.code } + listOf(0, 0, if (tuneRun) 1 else 0) + word(tuneMenu * 1000)
 
     private fun reboot(): Int {
+        if (values[P_CML] != 1) return NG_LINK
         if (running || remoteOn || speed > 0) return NG_RUNNING
         errorCode = 0; tuning = false; tuneRun = false; forced.clear()
         rebootCount++
@@ -403,13 +419,11 @@ class FakeAgv(private val clock: () -> Long, agvId: Int = 7) {
         const val CLEAR_MS = 30_000L
         const val REMOTE_IDLE_MS = 30_000L
         private const val IDENTIFY_MS = 10_000L
-        private const val DEFAULT_FORCE_MS = 10_000L
+        private const val OUT_LAST = 22 // OUT_BUZZER: 핀 있는 마지막 출력
+        private const val MELODY_BIT = 1L shl 31
         private const val JOY_LEN = 18
         private const val RAMP_UP = 0.5
         private const val RAMP_DOWN = 1.0
-
-        /** 앰프 출력 `OUT_AMP_*` 32~39 (코어 `io.h`): 시험 대상 아님. */
-        private val AMP_OUTPUTS = 32..39
 
         private const val NG_RUNNING = 1
         private const val NG_MODE = 2
