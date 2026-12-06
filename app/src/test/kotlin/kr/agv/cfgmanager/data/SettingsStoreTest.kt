@@ -29,6 +29,7 @@ class SettingsStoreTest {
                 responseIdleMs = 400,
                 autoUpdateCheck = false,
                 fakeBridge = true,
+                developerOptions = true,
             )
         }
         val reopened = SettingsStore(map).current
